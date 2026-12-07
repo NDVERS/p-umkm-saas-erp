@@ -199,6 +199,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
               aria-current={active ? "page" : undefined}
               onClick={() => {
                 if (!active) setPendingHref(item.href);

@@ -57,7 +57,7 @@ export default async function InventoryPage() {
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
-    checkQuota(ctx.tenant.id, "PRODUCTS"),
+    checkQuota(ctx.tenant.id, "PRODUCTS", ctx.tenant.plan),
   ]);
 
   const variants: InventoryVariantItem[] = rawVariants.map((v) => {

@@ -57,9 +57,9 @@ export default async function DashboardPage() {
             },
           })
         : Promise.resolve(0),
-      checkQuota(ctx.tenant.id, "OUTLETS"),
-      checkQuota(ctx.tenant.id, "PRODUCTS"),
-      checkQuota(ctx.tenant.id, "USERS"),
+      checkQuota(ctx.tenant.id, "OUTLETS", ctx.tenant.plan),
+      checkQuota(ctx.tenant.id, "PRODUCTS", ctx.tenant.plan),
+      checkQuota(ctx.tenant.id, "USERS", ctx.tenant.plan),
     ]);
 
   const omzetHariIni = todaySalesAgg._sum.totalAmount ?? 0;

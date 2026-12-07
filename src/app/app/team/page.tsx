@@ -21,8 +21,8 @@ export default async function TeamPage() {
       },
       orderBy: { createdAt: "asc" },
     }),
-    checkQuota(ctx.tenant.id, "OUTLETS"),
-    checkQuota(ctx.tenant.id, "USERS"),
+    checkQuota(ctx.tenant.id, "OUTLETS", ctx.tenant.plan),
+    checkQuota(ctx.tenant.id, "USERS", ctx.tenant.plan),
   ]);
 
   return (

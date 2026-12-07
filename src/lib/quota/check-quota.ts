@@ -1,3 +1,4 @@
+import type { Plan } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 
 export type QuotaResource = "OUTLETS" | "PRODUCTS" | "USERS";
@@ -11,14 +12,19 @@ export interface QuotaCheckResult {
 
 export async function checkQuota(
   tenantId: string,
-  resource: QuotaResource
+  resource: QuotaResource,
+  knownPlan?: Pick<Plan, "name" | "maxOutlets" | "maxProducts" | "maxUsers">
 ): Promise<QuotaCheckResult> {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    include: { plan: true },
-  });
+  const plan =
+    knownPlan ??
+    (
+      await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        include: { plan: true },
+      })
+    )?.plan;
 
-  if (!tenant) {
+  if (!plan) {
     throw new Error("Tenant tidak ditemukan.");
   }
 
@@ -27,13 +33,13 @@ export async function checkQuota(
 
   if (resource === "OUTLETS") {
     current = await prisma.outlet.count({ where: { tenantId, isActive: true } });
-    max = tenant.plan.maxOutlets;
+    max = plan.maxOutlets;
   } else if (resource === "PRODUCTS") {
     current = await prisma.product.count({ where: { tenantId, isActive: true } });
-    max = tenant.plan.maxProducts;
+    max = plan.maxProducts;
   } else if (resource === "USERS") {
     current = await prisma.tenantMember.count({ where: { tenantId, isActive: true } });
-    max = tenant.plan.maxUsers;
+    max = plan.maxUsers;
   }
 
   // max <= 0 berarti unlimited
@@ -43,6 +49,6 @@ export async function checkQuota(
     allowed,
     current,
     max,
-    planName: tenant.plan.name,
+    planName: plan.name,
   };
 }

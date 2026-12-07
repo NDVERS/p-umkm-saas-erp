@@ -28,9 +28,9 @@ export default async function BillingPage() {
         include: { targetPlan: true },
         orderBy: { createdAt: "desc" },
       }),
-      checkQuota(ctx.tenant.id, "OUTLETS"),
-      checkQuota(ctx.tenant.id, "PRODUCTS"),
-      checkQuota(ctx.tenant.id, "USERS"),
+      checkQuota(ctx.tenant.id, "OUTLETS", ctx.tenant.plan),
+      checkQuota(ctx.tenant.id, "PRODUCTS", ctx.tenant.plan),
+      checkQuota(ctx.tenant.id, "USERS", ctx.tenant.plan),
       prisma.userProfile.findUnique({ where: { id: ctx.user.id } }),
     ]);
 

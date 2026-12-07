@@ -28,6 +28,15 @@ export default async function PosPage() {
           cashierMemberId: ctx.activeMembership.id,
           status: "OPEN",
         },
+        include: {
+          sales: {
+            where: {
+              paymentMethod: "CASH",
+              status: "COMPLETED",
+            },
+            select: { totalAmount: true },
+          },
+        },
       }),
       prisma.category.findMany({
         where: { tenantId: ctx.tenant.id },
@@ -66,19 +75,9 @@ export default async function PosPage() {
       }),
     ]);
 
-  let cashSalesTotal = 0;
-  if (openShift) {
-    const agg = await prisma.sale.aggregate({
-      where: {
-        tenantId: ctx.tenant.id,
-        shiftId: openShift.id,
-        paymentMethod: "CASH",
-        status: "COMPLETED",
-      },
-      _sum: { totalAmount: true },
-    });
-    cashSalesTotal = agg._sum.totalAmount ?? 0;
-  }
+  const cashSalesTotal = openShift
+    ? openShift.sales.reduce((sum, s) => sum + s.totalAmount, 0)
+    : 0;
 
   const products: PosProductItem[] = rawVariants.map((v) => ({
     variantId: v.id,
