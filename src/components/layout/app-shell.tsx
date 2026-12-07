@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { getRoleLabel, hasPermission } from "@/lib/rbac/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BackToTop } from "@/components/ui/back-to-top";
 import {
   signOutAction,
   switchOutletAction,
@@ -182,6 +183,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               onClick={() => setMobileOpen(false)}
               className={cn(
                 "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -266,6 +268,8 @@ export function AppShell({
       <main id="main-content" className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         {children}
       </main>
+
+      <BackToTop />
     </div>
   );
 }

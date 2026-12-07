@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import {
   kioskClockAction,
   mobileClockInAction,
@@ -278,17 +279,7 @@ export function AttendanceClient({
         </div>
       </div>
 
-      {feedback && (
-        <div
-          className={`rounded-md border px-4 py-2.5 text-sm ${
-            feedback.type === "error"
-              ? "border-red-200 bg-red-50 text-red-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-800"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       {activeTab === "self" && (
         <div className="grid gap-6 md:grid-cols-2">
@@ -328,8 +319,9 @@ export function AttendanceClient({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <Label className="text-xs">Catatan (Opsional)</Label>
+                  <Label htmlFor="selfNotes" className="text-xs">Catatan (Opsional)</Label>
                   <Input
+                    id="selfNotes"
                     value={selfNotes}
                     onChange={(e) => setSelfNotes(e.target.value)}
                     placeholder="Contoh: Shift pagi"
@@ -345,9 +337,9 @@ export function AttendanceClient({
                 >
                   <Clock className="h-4 w-4" />
                   {gettingLocation
-                    ? "Membaca Lokasi GPS..."
+                    ? "Membaca Lokasi GPS…"
                     : isPending
-                    ? "Menyimpan..."
+                    ? "Menyimpan…"
                     : "Clock-In Sekarang"}
                 </Button>
               )}
@@ -360,7 +352,7 @@ export function AttendanceClient({
                   onClick={handleMobileClockOut}
                 >
                   <Clock className="h-4 w-4" />
-                  {isPending ? "Menyimpan..." : "Clock-Out Sekarang"}
+                  {isPending ? "Menyimpan…" : "Clock-Out Sekarang"}
                 </Button>
               )}
             </CardContent>
@@ -411,12 +403,12 @@ export function AttendanceClient({
               <Input
                 type="password"
                 inputMode="numeric"
+                aria-label="PIN Kiosk Karyawan"
                 maxLength={6}
                 value={kioskPin}
                 onChange={(e) => setKioskPin(e.target.value.replace(/\D/g, ""))}
-                placeholder="Masukkan PIN..."
+                placeholder="Masukkan PIN…"
                 className="h-12 text-center font-mono text-xl tracking-widest"
-                autoFocus
                 required
               />
               <div className="grid grid-cols-3 gap-2">
@@ -437,7 +429,7 @@ export function AttendanceClient({
                 ))}
               </div>
               <Button type="submit" size="lg" className="w-full" disabled={isPending || kioskPin.length < 4}>
-                {isPending ? "Memverifikasi..." : "Clock-In / Clock-Out"}
+                {isPending ? "Memverifikasi…" : "Clock-In / Clock-Out"}
               </Button>
             </form>
           </CardContent>
@@ -456,26 +448,29 @@ export function AttendanceClient({
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleSaveGeofence} className="space-y-3">
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <div className="space-y-1">
-                      <Label className="text-xs">Latitude</Label>
+                      <Label htmlFor="geofence-lat" className="text-xs">Latitude</Label>
                       <Input
+                        id="geofence-lat"
                         value={latInput}
                         onChange={(e) => setLatInput(e.target.value)}
                         placeholder="-6.917464"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Longitude</Label>
+                      <Label htmlFor="geofence-lng" className="text-xs">Longitude</Label>
                       <Input
+                        id="geofence-lng"
                         value={lngInput}
                         onChange={(e) => setLngInput(e.target.value)}
                         placeholder="107.619123"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Radius (meter)</Label>
+                      <Label htmlFor="geofence-radius" className="text-xs">Radius (meter)</Label>
                       <Input
+                        id="geofence-radius"
                         type="number"
                         min={10}
                         max={5000}

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import {
   adjustStockAction,
   archiveProductAction,
@@ -73,6 +74,7 @@ export function InventoryClient({
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [archiveConfirmId, setArchiveConfirmId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   // Quick Category Form
@@ -251,17 +253,7 @@ export function InventoryClient({
         )}
       </div>
 
-      {feedback && (
-        <div
-          className={`rounded-md border px-4 py-2.5 text-sm ${
-            feedback.type === "error"
-              ? "border-red-200 bg-red-50 text-red-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-800"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       {showCategoryForm && canManage && (
         <Card>
@@ -477,40 +469,43 @@ export function InventoryClient({
           </CardHeader>
           <CardContent>
             <form onSubmit={handleAdjustStock} className="grid gap-3 sm:grid-cols-4">
-              <div className="space-y-1">
-                <Label className="text-xs">Tipe Mutasi</Label>
-                <select
-                  value={adjustType}
-                  onChange={(e) => setAdjustType(e.target.value as "IN" | "OUT" | "ADJUSTMENT")}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="IN">Stok Masuk (+)</option>
-                  <option value="OUT">Stok Keluar (-)</option>
-                  <option value="ADJUSTMENT">Penyesuaian (+)</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Jumlah</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={adjustQty}
-                  onChange={(e) => setAdjustQty(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Catatan</Label>
-                <Input
-                  value={adjustNotes}
-                  onChange={(e) => setAdjustNotes(e.target.value)}
-                  placeholder="Restock supplier / barang rusak"
-                />
-              </div>
-              <div className="flex items-end gap-2">
-                <Button type="submit" disabled={isPending}>
-                  Simpan
-                </Button>
+                <div className="space-y-1">
+                  <Label htmlFor="adjustType" className="text-xs">Tipe Mutasi</Label>
+                  <select
+                    id="adjustType"
+                    value={adjustType}
+                    onChange={(e) => setAdjustType(e.target.value as "IN" | "OUT" | "ADJUSTMENT")}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="IN">Stok Masuk (+)</option>
+                    <option value="OUT">Stok Keluar (-)</option>
+                    <option value="ADJUSTMENT">Penyesuaian (+)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="adjustQty" className="text-xs">Jumlah</Label>
+                  <Input
+                    id="adjustQty"
+                    type="number"
+                    min={1}
+                    value={adjustQty}
+                    onChange={(e) => setAdjustQty(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="adjustNotes" className="text-xs">Catatan</Label>
+                  <Input
+                    id="adjustNotes"
+                    value={adjustNotes}
+                    onChange={(e) => setAdjustNotes(e.target.value)}
+                    placeholder="Restock supplier / barang rusak"
+                  />
+                </div>
+                <div className="flex items-end gap-2">
+                  <Button type="submit" disabled={isPending}>
+                    {isPending ? "Menyimpan…" : "Simpan"}
+                  </Button>
                 <Button type="button" variant="ghost" onClick={() => setAdjustTarget(null)}>
                   Batal
                 </Button>
@@ -561,6 +556,7 @@ export function InventoryClient({
               />
             </div>
             <select
+              aria-label="Filter kategori produk"
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
               className="h-9 rounded-md border border-input bg-background px-3 text-sm"
@@ -613,10 +609,10 @@ export function InventoryClient({
                     <td className="px-4 py-3">
                       <Badge variant="outline">{v.categoryName ?? "Umum"}</Badge>
                     </td>
-                    <td className="px-4 py-3 text-right text-muted-foreground">
+                    <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
                       {formatRupiah(v.costPrice)}
                     </td>
-                    <td className="px-4 py-3 text-right font-medium">
+                    <td className="px-4 py-3 text-right font-medium tabular-nums">
                       {formatRupiah(v.sellingPrice)}
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -634,15 +630,38 @@ export function InventoryClient({
                           >
                             Mutasi
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Arsipkan produk"
-                            aria-label={`Arsipkan produk ${v.productName}`}
-                            onClick={() => handleArchive(v.productId, v.productName)}
-                          >
-                            <Archive className="h-4 w-4 text-zinc-500" aria-hidden="true" />
-                          </Button>
+                          {archiveConfirmId === v.productId ? (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                disabled={isPending}
+                                onClick={() => {
+                                  setArchiveConfirmId(null);
+                                  handleArchive(v.productId, v.productName);
+                                }}
+                              >
+                                Ya, Arsipkan
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setArchiveConfirmId(null)}
+                              >
+                                Batal
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Arsipkan produk"
+                              aria-label={`Arsipkan produk ${v.productName}`}
+                              onClick={() => setArchiveConfirmId(v.productId)}
+                            >
+                              <Archive className="h-4 w-4 text-zinc-500" aria-hidden="true" />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     )}
@@ -667,7 +686,14 @@ export function InventoryClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredVariants.map((v) => {
+              {filteredVariants.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                    Tidak ada produk yang sesuai untuk stok opname.
+                  </td>
+                </tr>
+              ) : (
+                filteredVariants.map((v) => {
                 const raw = opnameValues[v.id];
                 const physical = raw !== undefined && raw !== "" ? Number(raw) : null;
                 const diff = physical !== null ? physical - v.quantity : null;
@@ -686,7 +712,8 @@ export function InventoryClient({
                       <Input
                         type="number"
                         min={0}
-                        className="ml-auto w-24 text-right"
+                        aria-label={`Stok fisik ${v.productName}`}
+                        className="ml-auto w-24 text-right tabular-nums"
                         placeholder={String(v.quantity)}
                         value={raw ?? ""}
                         onChange={(e) =>
@@ -708,7 +735,8 @@ export function InventoryClient({
                     </td>
                   </tr>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>

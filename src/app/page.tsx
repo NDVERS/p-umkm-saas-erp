@@ -10,6 +10,7 @@ import {
   ShoppingCart,
 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { BackToTop } from "@/components/ui/back-to-top";
 
 const PRICING_TIERS = [
   {
@@ -494,6 +495,8 @@ export default function HomePage() {
           </div>
         </div>
       </footer>
+
+      <BackToTop />
     </div>
   );
 }

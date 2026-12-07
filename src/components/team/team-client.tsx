@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import {
   addTeamMemberAction,
   createOutletAction,
@@ -42,6 +43,7 @@ export function TeamClient({
   members,
 }: TeamClientProps) {
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [confirmToggleId, setConfirmToggleId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   // New Outlet
@@ -123,17 +125,7 @@ export function TeamClient({
         </p>
       </div>
 
-      {feedback && (
-        <div
-          className={`rounded-md border px-4 py-2.5 text-sm ${
-            feedback.type === "error"
-              ? "border-red-200 bg-red-50 text-red-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-800"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -149,26 +141,29 @@ export function TeamClient({
           <CardContent>
             <form onSubmit={handleCreateOutlet} className="space-y-3">
               <div className="space-y-1">
-                <Label className="text-xs">Nama Cabang</Label>
+                <Label htmlFor="outlet-name" className="text-xs">Nama Cabang</Label>
                 <Input
+                  id="outlet-name"
                   value={outletName}
                   onChange={(e) => setOutletName(e.target.value)}
                   placeholder="Contoh: Cabang Sudirman"
                   required
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label className="text-xs">Alamat (Opsional)</Label>
+                  <Label htmlFor="outlet-address" className="text-xs">Alamat (Opsional)</Label>
                   <Input
+                    id="outlet-address"
                     value={outletAddress}
                     onChange={(e) => setOutletAddress(e.target.value)}
                     placeholder="Jl. Sudirman No. 5"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">No. Telepon (Opsional)</Label>
+                  <Label htmlFor="outlet-phone" className="text-xs">No. Telepon (Opsional)</Label>
                   <Input
+                    id="outlet-phone"
                     value={outletPhone}
                     onChange={(e) => setOutletPhone(e.target.value)}
                     placeholder="0812..."
@@ -176,7 +171,7 @@ export function TeamClient({
                 </div>
               </div>
               <Button type="submit" size="sm" disabled={isPending}>
-                Simpan Cabang
+                {isPending ? "Menyimpan…" : "Simpan Cabang"}
               </Button>
             </form>
           </CardContent>
@@ -194,10 +189,11 @@ export function TeamClient({
           </CardHeader>
           <CardContent>
             <form onSubmit={handleAddMember} className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label className="text-xs">Nama Lengkap</Label>
+                  <Label htmlFor="member-name" className="text-xs">Nama Lengkap</Label>
                   <Input
+                    id="member-name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Siti Aminah"
@@ -205,9 +201,11 @@ export function TeamClient({
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Email</Label>
+                  <Label htmlFor="member-email" className="text-xs">Email</Label>
                   <Input
+                    id="member-email"
                     type="email"
+                    spellCheck={false}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="kasir@toko.id"
@@ -215,10 +213,11 @@ export function TeamClient({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label className="text-xs">Password Awal</Label>
+                  <Label htmlFor="member-password" className="text-xs">Password Awal</Label>
                   <Input
+                    id="member-password"
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -226,8 +225,9 @@ export function TeamClient({
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Role</Label>
+                  <Label htmlFor="member-role" className="text-xs">Role</Label>
                   <select
+                    id="member-role"
                     value={role}
                     onChange={(e) =>
                       setRole(e.target.value as "MANAGER" | "CASHIER" | "WAREHOUSE" | "OWNER")
@@ -331,14 +331,43 @@ export function TeamClient({
                     </Badge>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isPending}
-                      onClick={() => handleToggleMember(m.id)}
-                    >
-                      {m.isActive ? "Nonaktifkan" : "Aktifkan"}
-                    </Button>
+                    {m.isActive && confirmToggleId === m.id ? (
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={isPending}
+                          onClick={() => {
+                            setConfirmToggleId(null);
+                            handleToggleMember(m.id);
+                          }}
+                        >
+                          Ya, Nonaktifkan
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setConfirmToggleId(null)}
+                        >
+                          Batal
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isPending}
+                        onClick={() => {
+                          if (m.isActive) {
+                            setConfirmToggleId(m.id);
+                          } else {
+                            handleToggleMember(m.id);
+                          }
+                        }}
+                      >
+                        {m.isActive ? "Nonaktifkan" : "Aktifkan"}
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}

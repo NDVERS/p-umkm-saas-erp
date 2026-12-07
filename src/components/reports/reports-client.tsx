@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +41,7 @@ export function ReportsClient({
 }: ReportsClientProps) {
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(defaultTo);
+  const invalidRange = Boolean(from && to && from > to);
 
   function buildUrl(type: "sales" | "stock" | "attendance", format: "xlsx" | "pdf") {
     const params = new URLSearchParams({ type, format, from, to });
@@ -61,21 +62,41 @@ export function ReportsClient({
 
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
-            <Label className="text-xs">Dari Tanggal</Label>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Label htmlFor="report-from" className="text-xs">Dari Tanggal</Label>
+            <Input
+              id="report-from"
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Sampai Tanggal</Label>
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <Label htmlFor="report-to" className="text-xs">Sampai Tanggal</Label>
+            <Input
+              id="report-to"
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
           </div>
         </div>
       </div>
+
+      {invalidRange && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700"
+        >
+          Rentang tanggal tidak valid: &quot;Dari Tanggal&quot; tidak boleh lebih besar dari &quot;Sampai Tanggal&quot;.
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Omzet (30 Hari Terakhir)</CardDescription>
-            <CardTitle className="text-xl">{formatRupiah(summary.totalRevenue)}</CardTitle>
+            <CardTitle className="text-xl tabular-nums">{formatRupiah(summary.totalRevenue)}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
@@ -88,12 +109,12 @@ export function ReportsClient({
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Laba Kotor (HPP)</CardDescription>
-              <CardTitle className="text-xl text-emerald-700">
+              <CardTitle className="text-xl tabular-nums text-emerald-700">
                 {formatRupiah(summary.grossProfit)}
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs tabular-nums text-muted-foreground">
                 Total Modal/HPP: {formatRupiah(summary.totalHpp)}
               </p>
             </CardContent>
@@ -103,7 +124,7 @@ export function ReportsClient({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Nilai Aset Stok</CardDescription>
-            <CardTitle className="text-xl">{formatRupiah(summary.stockValuation)}</CardTitle>
+            <CardTitle className="text-xl tabular-nums">{formatRupiah(summary.stockValuation)}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">Berdasarkan HPP saat ini</p>
@@ -113,7 +134,7 @@ export function ReportsClient({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Kehadiran (30 Hari)</CardDescription>
-            <CardTitle className="text-xl">{summary.attendanceCount} Log</CardTitle>
+            <CardTitle className="text-xl tabular-nums">{summary.attendanceCount} Log</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">Tercatat di {outletName}</p>
@@ -131,17 +152,29 @@ export function ReportsClient({
               </CardDescription>
             </CardHeader>
             <CardContent className="flex gap-2">
-              <a href={buildUrl("sales", "xlsx")} className="flex-1">
-                <Button variant="outline" className="w-full" size="sm">
-                  <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-                  Excel (.xlsx)
-                </Button>
+              <a
+                href={invalidRange ? undefined : buildUrl("sales", "xlsx")}
+                aria-disabled={invalidRange}
+                className={buttonVariants({
+                  variant: "outline",
+                  size: "sm",
+                  className: `flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
+                })}
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                Excel (.xlsx)
               </a>
-              <a href={buildUrl("sales", "pdf")} className="flex-1">
-                <Button variant="outline" className="w-full" size="sm">
-                  <FileText className="h-4 w-4 text-red-600" />
-                  PDF (.pdf)
-                </Button>
+              <a
+                href={invalidRange ? undefined : buildUrl("sales", "pdf")}
+                aria-disabled={invalidRange}
+                className={buttonVariants({
+                  variant: "outline",
+                  size: "sm",
+                  className: `flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
+                })}
+              >
+                <FileText className="h-4 w-4 text-red-600" aria-hidden="true" />
+                PDF (.pdf)
               </a>
             </CardContent>
           </Card>
@@ -154,17 +187,27 @@ export function ReportsClient({
               </CardDescription>
             </CardHeader>
             <CardContent className="flex gap-2">
-              <a href={buildUrl("stock", "xlsx")} className="flex-1">
-                <Button variant="outline" className="w-full" size="sm">
-                  <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-                  Excel (.xlsx)
-                </Button>
+              <a
+                href={buildUrl("stock", "xlsx")}
+                className={buttonVariants({
+                  variant: "outline",
+                  size: "sm",
+                  className: "flex-1",
+                })}
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                Excel (.xlsx)
               </a>
-              <a href={buildUrl("stock", "pdf")} className="flex-1">
-                <Button variant="outline" className="w-full" size="sm">
-                  <FileText className="h-4 w-4 text-red-600" />
-                  PDF (.pdf)
-                </Button>
+              <a
+                href={buildUrl("stock", "pdf")}
+                className={buttonVariants({
+                  variant: "outline",
+                  size: "sm",
+                  className: "flex-1",
+                })}
+              >
+                <FileText className="h-4 w-4 text-red-600" aria-hidden="true" />
+                PDF (.pdf)
               </a>
             </CardContent>
           </Card>
@@ -177,17 +220,29 @@ export function ReportsClient({
               </CardDescription>
             </CardHeader>
             <CardContent className="flex gap-2">
-              <a href={buildUrl("attendance", "xlsx")} className="flex-1">
-                <Button variant="outline" className="w-full" size="sm">
-                  <Download className="h-4 w-4 text-emerald-700" />
-                  Excel (.xlsx)
-                </Button>
+              <a
+                href={invalidRange ? undefined : buildUrl("attendance", "xlsx")}
+                aria-disabled={invalidRange}
+                className={buttonVariants({
+                  variant: "outline",
+                  size: "sm",
+                  className: `flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
+                })}
+              >
+                <Download className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                Excel (.xlsx)
               </a>
-              <a href={buildUrl("attendance", "pdf")} className="flex-1">
-                <Button variant="outline" className="w-full" size="sm">
-                  <FileText className="h-4 w-4 text-red-600" />
-                  PDF (.pdf)
-                </Button>
+              <a
+                href={invalidRange ? undefined : buildUrl("attendance", "pdf")}
+                aria-disabled={invalidRange}
+                className={buttonVariants({
+                  variant: "outline",
+                  size: "sm",
+                  className: `flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
+                })}
+              >
+                <FileText className="h-4 w-4 text-red-600" aria-hidden="true" />
+                PDF (.pdf)
               </a>
             </CardContent>
           </Card>

@@ -1,8 +1,12 @@
+import Link from "next/link";
+import { ClipboardCheck, FileBarChart2, Package, ShoppingCart } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { getTenantContext } from "@/lib/auth/tenant-context";
+import { hasPermission } from "@/lib/rbac/permissions";
 import { checkQuota } from "@/lib/quota/check-quota";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 
 function formatRupiah(amount: number) {
   return new Intl.NumberFormat("id-ID", {
@@ -16,9 +20,10 @@ export default async function DashboardPage() {
   const ctx = await getTenantContext();
   const outletId = ctx.activeOutlet?.id;
 
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const todayDateStr = todayStart.toISOString().slice(0, 10);
+  const todayDateStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+  }).format(new Date());
+  const todayStart = new Date(`${todayDateStr}T00:00:00+07:00`);
 
   const [todaySalesAgg, lowStockCount, todayAttendanceCount, outletQuota, productQuota, userQuota] =
     await Promise.all([
@@ -68,7 +73,8 @@ export default async function DashboardPage() {
             Dashboard {ctx.tenant.name}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Cabang aktif: <span className="font-medium text-zinc-900">{ctx.activeOutlet?.name ?? "-"}</span>
+            Cabang aktif:{" "}
+            <span className="font-medium text-zinc-900">{ctx.activeOutlet?.name ?? "-"}</span>
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -82,7 +88,7 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Omzet Hari Ini</CardDescription>
-            <CardTitle className="text-2xl">{formatRupiah(omzetHariIni)}</CardTitle>
+            <CardTitle className="text-2xl tabular-nums">{formatRupiah(omzetHariIni)}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
@@ -94,7 +100,7 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Stok Menipis</CardDescription>
-            <CardTitle className="text-2xl">{lowStockCount} SKU</CardTitle>
+            <CardTitle className="text-2xl tabular-nums">{lowStockCount} SKU</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
@@ -106,7 +112,7 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Absensi Hari Ini</CardDescription>
-            <CardTitle className="text-2xl">{todayAttendanceCount} Karyawan</CardTitle>
+            <CardTitle className="text-2xl tabular-nums">{todayAttendanceCount} Karyawan</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
@@ -118,11 +124,11 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Kuota Paket {ctx.tenant.plan.name}</CardDescription>
-            <CardTitle className="text-base font-semibold">
+            <CardTitle className="text-base font-semibold tabular-nums">
               {outletQuota.current}/{outletQuota.max === 0 ? "∞" : outletQuota.max} Cabang
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-0.5 text-xs text-muted-foreground">
+          <CardContent className="space-y-0.5 text-xs tabular-nums text-muted-foreground">
             <p>
               Produk: {productQuota.current}/{productQuota.max === 0 ? "∞" : productQuota.max}
             </p>
@@ -132,6 +138,50 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Aksi Cepat</CardTitle>
+          <CardDescription>
+            Pintasan menu operasional harian untuk {ctx.activeOutlet?.name ?? "cabang aktif"}.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2.5">
+          {hasPermission(ctx.role, "pos.access") && (
+            <Link href="/app/pos" className={buttonVariants({ size: "sm" })}>
+              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+              Buka Kasir POS
+            </Link>
+          )}
+          {hasPermission(ctx.role, "inventory.view") && (
+            <Link
+              href="/app/inventory"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <Package className="h-4 w-4" aria-hidden="true" />
+              Stok &amp; Produk
+            </Link>
+          )}
+          {hasPermission(ctx.role, "attendance.clock_self") && (
+            <Link
+              href="/app/attendance"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+              Absensi Karyawan
+            </Link>
+          )}
+          {hasPermission(ctx.role, "report.view_sales") && (
+            <Link
+              href="/app/reports"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <FileBarChart2 className="h-4 w-4" aria-hidden="true" />
+              Laporan &amp; Export
+            </Link>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

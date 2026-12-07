@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import {
   Ban,
   CreditCard,
@@ -12,11 +13,12 @@ import {
   ShoppingCart,
   Trash2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import {
   checkoutSaleAction,
   closeShiftAction,
@@ -320,17 +322,7 @@ export function PosClient({
         </div>
       </div>
 
-      {feedback && (
-        <div
-          className={`rounded-md border px-4 py-2.5 text-sm ${
-            feedback.type === "error"
-              ? "border-red-200 bg-red-50 text-red-700"
-              : "border-emerald-200 bg-emerald-50 text-emerald-800"
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+      <FeedbackBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       {showCloseShift && activeShift && (
         <Card className="border-amber-300">
@@ -430,7 +422,7 @@ export function PosClient({
                 />
               </div>
               <Button type="submit" className="w-full" disabled={isPending}>
-                {isPending ? "Membuka Shift..." : "Buka Shift Sekarang"}
+                {isPending ? "Membuka Shift…" : "Buka Shift Sekarang"}
               </Button>
             </form>
           </CardContent>
@@ -452,6 +444,7 @@ export function PosClient({
                 />
               </div>
               <select
+                aria-label="Filter kategori produk POS"
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
                 className="h-9 rounded-md border border-input bg-background px-3 text-sm"
@@ -465,32 +458,69 @@ export function PosClient({
               </select>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {filteredProducts.map((p) => (
-                <button
-                  key={p.variantId}
-                  type="button"
-                  onClick={() => addToCart(p)}
-                  disabled={p.stock <= 0}
-                  className="flex flex-col justify-between rounded-lg border border-border bg-white p-3.5 text-left transition-colors hover:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <div>
-                    <p className="font-medium text-zinc-900">{p.productName}</p>
-                    {p.variantName !== "Default" && (
-                      <p className="text-xs text-muted-foreground">{p.variantName}</p>
-                    )}
-                  </div>
-                  <div className="mt-3 flex items-center justify-between">
-                    <span className="text-sm font-bold text-emerald-700">
-                      {formatRupiah(p.sellingPrice)}
-                    </span>
-                    <Badge variant={p.stock <= 5 ? "warning" : "secondary"}>
-                      Stok {p.stock}
-                    </Badge>
-                  </div>
-                </button>
-              ))}
-            </div>
+            {filteredProducts.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border bg-white p-8 text-center">
+                <p className="text-sm font-medium text-zinc-900">
+                  {products.length === 0
+                    ? "Belum ada produk di cabang ini."
+                    : "Produk tidak ditemukan."}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {products.length === 0
+                    ? "Tambahkan produk terlebih dahulu di halaman Stok & Produk."
+                    : "Coba ubah kata kunci pencarian atau pilih semua kategori."}
+                </p>
+                <div className="mt-4 flex justify-center gap-2">
+                  {products.length === 0 ? (
+                    <Link
+                      href="/app/inventory"
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                    >
+                      Ke Stok &amp; Produk
+                    </Link>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSearch("");
+                        setSelectedCategory("ALL");
+                      }}
+                    >
+                      Reset Pencarian
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredProducts.map((p) => (
+                  <button
+                    key={p.variantId}
+                    type="button"
+                    onClick={() => addToCart(p)}
+                    disabled={p.stock <= 0}
+                    className="flex flex-col justify-between rounded-lg border border-border bg-white p-3.5 text-left transition-colors hover:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <div>
+                      <p className="font-medium text-zinc-900">{p.productName}</p>
+                      {p.variantName !== "Default" && (
+                        <p className="text-xs text-muted-foreground">{p.variantName}</p>
+                      )}
+                    </div>
+                    <div className="mt-3 flex items-center justify-between">
+                      <span className="text-sm font-bold tabular-nums text-emerald-700">
+                        {formatRupiah(p.sellingPrice)}
+                      </span>
+                      <Badge variant={p.stock <= 5 ? "warning" : "secondary"}>
+                        Stok {p.stock}
+                      </Badge>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <Card className="flex flex-col lg:col-span-5">
@@ -557,10 +587,11 @@ export function PosClient({
               </div>
 
               <div className="space-y-3 border-t border-border pt-4">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <Label className="text-xs">Diskon (Rp)</Label>
+                    <Label htmlFor="pos-discount" className="text-xs">Diskon (Rp)</Label>
                     <Input
+                      id="pos-discount"
                       type="number"
                       min={0}
                       value={discountInput}
@@ -568,8 +599,9 @@ export function PosClient({
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">Metode Bayar</Label>
+                    <Label htmlFor="pos-payment" className="text-xs">Metode Bayar</Label>
                     <select
+                      id="pos-payment"
                       value={paymentMethod}
                       onChange={(e) =>
                         setPaymentMethod(e.target.value as "CASH" | "QRIS" | "TRANSFER" | "DEBIT")
@@ -587,7 +619,7 @@ export function PosClient({
                 {paymentMethod === "CASH" && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <Label className="text-xs">Uang Diterima (Rp)</Label>
+                      <Label htmlFor="pos-paid" className="text-xs">Uang Diterima (Rp)</Label>
                       <button
                         type="button"
                         onClick={() => setPaidInput(String(totalAmount))}
@@ -597,6 +629,7 @@ export function PosClient({
                       </button>
                     </div>
                     <Input
+                      id="pos-paid"
                       type="number"
                       min={0}
                       value={paidInput}

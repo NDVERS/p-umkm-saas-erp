@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, QrCode, ShieldAlert, Upload } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -96,11 +96,12 @@ export function BillingClient({
         </div>
 
         {isSuperadmin && (
-          <Link href="/app/admin/subscriptions">
-            <Button variant="outline" size="sm">
-              <ShieldAlert className="h-4 w-4 text-emerald-700" />
-              Panel Approval Superadmin
-            </Button>
+          <Link
+            href="/app/admin/subscriptions"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <ShieldAlert className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            Panel Approval Superadmin
           </Link>
         )}
       </div>
@@ -215,12 +216,20 @@ export function BillingClient({
 
           <form action={formAction} className="space-y-4">
             {state?.error && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <div
+                role="alert"
+                aria-live="polite"
+                className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              >
                 {state.error}
               </div>
             )}
             {state?.success && (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
+              >
                 {state.success}
               </div>
             )}
@@ -264,8 +273,8 @@ export function BillingClient({
             </div>
 
             <Button type="submit" className="w-full" disabled={pending}>
-              <Upload className="h-4 w-4" />
-              {pending ? "Mengunggah Bukti..." : "Kirim Bukti Pembayaran"}
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              {pending ? "Mengunggah Bukti…" : "Kirim Bukti Pembayaran"}
             </Button>
           </form>
         </CardContent>
