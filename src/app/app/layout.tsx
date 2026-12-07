@@ -11,6 +11,7 @@ async function WorkspaceLoader({ children }: { children: React.ReactNode }) {
     <AppShell
       userEmail={ctx.user.email ?? ""}
       role={ctx.role}
+      isSuperadmin={ctx.isSuperadmin}
       activeTenant={{
         id: ctx.tenant.id,
         name: ctx.tenant.name,

@@ -1,14 +1,16 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { createClient } from "@/lib/supabase/server";
+import { isSuperadminEmail } from "@/lib/supabase/admin";
 import { hasPermission, type Permission } from "@/lib/rbac/permissions";
 
 export const ACTIVE_TENANT_COOKIE = "umkm_active_tenant_id";
 export const ACTIVE_OUTLET_COOKIE = "umkm_active_outlet_id";
 
-export async function getTenantContext() {
+export const getTenantContext = cache(async () => {
   await connection();
   const supabase = await createClient();
   const {
@@ -25,6 +27,9 @@ export async function getTenantContext() {
       isActive: true,
     },
     include: {
+      user: {
+        select: { isSuperadmin: true },
+      },
       tenant: {
         include: {
           plan: true,
@@ -65,8 +70,12 @@ export async function getTenantContext() {
     accessibleOutlets[0] ??
     null;
 
+  const isSuperadmin =
+    Boolean(activeMembership.user.isSuperadmin) || isSuperadminEmail(user.email);
+
   return {
     user,
+    isSuperadmin,
     memberships,
     activeMembership,
     tenant: activeMembership.tenant,
@@ -74,7 +83,7 @@ export async function getTenantContext() {
     accessibleOutlets,
     activeOutlet,
   };
-}
+});
 
 export async function requirePermission(permission: Permission) {
   const ctx = await getTenantContext();

@@ -16,11 +16,11 @@ export default async function ReportsPage() {
   }
 
   const now = new Date();
-  const thirtyDaysAgo = new Date(now);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-  const defaultFrom = thirtyDaysAgo.toISOString().slice(0, 10);
-  const defaultTo = now.toISOString().slice(0, 10);
+  const wibFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
+  const defaultTo = wibFormatter.format(now);
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const defaultFrom = wibFormatter.format(thirtyDaysAgo);
+  const thirtyDaysAgoStart = new Date(`${defaultFrom}T00:00:00+07:00`);
 
   const [sales, stocks, attendanceCount] = await Promise.all([
     prisma.sale.findMany({
@@ -28,7 +28,7 @@ export default async function ReportsPage() {
         tenantId: ctx.tenant.id,
         outletId: outlet.id,
         status: "COMPLETED",
-        createdAt: { gte: thirtyDaysAgo },
+        createdAt: { gte: thirtyDaysAgoStart },
       },
       include: { items: true },
     }),

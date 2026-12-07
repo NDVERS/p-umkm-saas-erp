@@ -19,13 +19,15 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const type = (searchParams.get("type") ?? "sales") as "sales" | "stock" | "attendance";
   const format = (searchParams.get("format") ?? "xlsx") as "xlsx" | "pdf";
+  const wibFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
+  const now = new Date();
   const fromStr =
     searchParams.get("from") ??
-    new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().slice(0, 10);
-  const toStr = searchParams.get("to") ?? new Date().toISOString().slice(0, 10);
+    wibFormatter.format(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
+  const toStr = searchParams.get("to") ?? wibFormatter.format(now);
 
-  const fromDate = new Date(`${fromStr}T00:00:00.000Z`);
-  const toDate = new Date(`${toStr}T23:59:59.999Z`);
+  const fromDate = new Date(`${fromStr}T00:00:00+07:00`);
+  const toDate = new Date(`${toStr}T23:59:59.999+07:00`);
   const canViewProfit = hasPermission(ctx.role, "report.view_profit_hpp");
 
   let title = "";

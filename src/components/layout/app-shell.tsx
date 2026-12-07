@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,9 +9,11 @@ import {
   CreditCard,
   FileBarChart2,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Package,
+  ShieldCheck,
   ShoppingCart,
   Store,
   Users,
@@ -33,6 +35,7 @@ interface AppShellProps {
   children: React.ReactNode;
   userEmail: string;
   role: MemberRole;
+  isSuperadmin: boolean;
   activeTenant: {
     id: string;
     name: string;
@@ -48,6 +51,7 @@ export function AppShell({
   children,
   userEmail,
   role,
+  isSuperadmin,
   activeTenant,
   tenants,
   activeOutlet,
@@ -55,6 +59,11 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   const navItems = [
     {
@@ -98,6 +107,12 @@ export function AppShell({
       href: "/app/settings/billing",
       icon: CreditCard,
       visible: hasPermission(role, "settings.billing_and_team"),
+    },
+    {
+      label: "Approval QRIS",
+      href: "/app/admin/subscriptions",
+      icon: ShieldCheck,
+      visible: isSuperadmin,
     },
   ].filter((item) => item.visible);
 
@@ -179,21 +194,35 @@ export function AppShell({
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const isPending = pendingHref === item.href && !active;
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={() => {
+                if (!active) setPendingHref(item.href);
+                setMobileOpen(false);
+              }}
               className={cn(
-                "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex items-center justify-between gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active
                   ? "bg-emerald-50 text-emerald-700"
+                  : isPending
+                  ? "bg-zinc-100 text-zinc-900"
                   : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
               )}
             >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {item.label}
+              <span className="flex items-center gap-2.5">
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {item.label}
+              </span>
+              {isPending && (
+                <Loader2
+                  className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700 motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              )}
             </Link>
           );
         })}
