@@ -76,7 +76,13 @@ export function AuthShell({ title, description, children, footer }: AuthShellPro
       {/* Right Form Panel */}
       <main className="flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8 lg:col-span-7">
         <div className="w-full max-w-sm space-y-6">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            >
+              &larr; Kembali ke Beranda
+            </Link>
             <h1 className="text-2xl font-bold tracking-tight text-zinc-950">{title}</h1>
             <p className="text-sm text-zinc-600">{description}</p>
           </div>
