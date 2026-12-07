@@ -19,7 +19,7 @@ export default async function PosPage() {
     );
   }
 
-  const [openShift, categories, rawVariants, rawSales, cashierProfile] =
+  const [openShift, lastClosedShift, categories, rawVariants, rawSales, cashierProfile] =
     await Promise.all([
       prisma.cashierShift.findFirst({
         where: {
@@ -37,6 +37,17 @@ export default async function PosPage() {
             select: { totalAmount: true },
           },
         },
+      }),
+      prisma.cashierShift.findFirst({
+        where: {
+          tenantId: ctx.tenant.id,
+          outletId: outlet.id,
+          status: "CLOSED",
+        },
+        include: {
+          cashierMember: { include: { user: true } },
+        },
+        orderBy: { closedAt: "desc" },
       }),
       prisma.category.findMany({
         where: { tenantId: ctx.tenant.id },
@@ -127,6 +138,16 @@ export default async function PosPage() {
               openingCash: openShift.openingCash,
               openedAt: openShift.openedAt.toISOString(),
               cashSalesTotal,
+            }
+          : null
+      }
+      lastClosedShift={
+        lastClosedShift
+          ? {
+              cashierName: lastClosedShift.cashierMember.user.fullName,
+              closedAt: (lastClosedShift.closedAt ?? lastClosedShift.openedAt).toISOString(),
+              expectedCash: lastClosedShift.expectedCash ?? 0,
+              actualCash: lastClosedShift.actualCash ?? 0,
             }
           : null
       }

@@ -6,15 +6,22 @@ import { checkQuota } from "@/lib/quota/check-quota";
 import { createAdminClient, isSuperadminEmail } from "@/lib/supabase/admin";
 import { BillingClient } from "@/components/billing/billing-client";
 
-function findQrisImagePath(): string | null {
-  const candidates = ["qris-dana.png", "qris-gopay.png", "qris.png", "qris.jpg"];
-  for (const file of candidates) {
-    const abs = path.join(process.cwd(), "public", "qris", file);
+function findQrisOptions(): Array<{ label: string; src: string }> {
+  const candidates = [
+    { file: "qris-dana.png", label: "QRIS DANA" },
+    { file: "qris-gopay.png", label: "QRIS GoPay" },
+    { file: "qris.png", label: "QRIS Pembayaran" },
+    { file: "qris.jpg", label: "QRIS Pembayaran" },
+  ];
+
+  const found: Array<{ label: string; src: string }> = [];
+  for (const c of candidates) {
+    const abs = path.join(process.cwd(), "public", "qris", c.file);
     if (fs.existsSync(abs)) {
-      return `/qris/${file}`;
+      found.push({ label: c.label, src: `/qris/${c.file}` });
     }
   }
-  return null;
+  return found;
 }
 
 export default async function BillingPage() {
@@ -75,7 +82,7 @@ export default async function BillingPage() {
       }
       trialEndsAt={ctx.tenant.trialEndsAt ? ctx.tenant.trialEndsAt.toISOString() : null}
       isSuperadmin={isSuperadmin}
-      qrisImagePath={findQrisImagePath()}
+      qrisOptions={findQrisOptions()}
       plans={plans.map((p) => ({
         id: p.id,
         code: p.code,

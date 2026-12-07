@@ -76,6 +76,12 @@ interface PosClientProps {
     openedAt: string;
     cashSalesTotal: number;
   } | null;
+  lastClosedShift: {
+    cashierName: string;
+    closedAt: string;
+    expectedCash: number;
+    actualCash: number;
+  } | null;
   categories: Array<{ id: string; name: string }>;
   products: PosProductItem[];
   recentSales: PosSaleRecord[];
@@ -96,6 +102,7 @@ export function PosClient({
   cashierName,
   canVoid,
   activeShift,
+  lastClosedShift,
   categories,
   products,
   recentSales,
@@ -401,32 +408,113 @@ export function PosClient({
       )}
 
       {activeTab === "cashier" && !activeShift && (
-        <Card className="max-w-md">
-          <CardHeader>
-            <CardTitle>Buka Shift Kasir</CardTitle>
-            <CardDescription>
-              Masukkan modal uang tunai awal di laci kasir untuk memulai transaksi di {outletName}.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleOpenShift} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="openingCash">Modal Awal (Rp)</Label>
-                <Input
-                  id="openingCash"
-                  type="number"
-                  min={0}
-                  value={openingCashInput}
-                  onChange={(e) => setOpeningCashInput(e.target.value)}
-                  required
-                />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
+            <CardHeader>
+              <CardTitle className="text-lg">Buka Shift Kasir</CardTitle>
+              <CardDescription>
+                Masukkan modal uang tunai awal di laci kasir untuk memulai transaksi di{" "}
+                <span className="font-medium text-zinc-900">{outletName}</span>.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleOpenShift} className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="openingCash">Modal Awal Laci (Rp)</Label>
+                  <Input
+                    id="openingCash"
+                    type="number"
+                    min={0}
+                    className="h-11 text-base font-semibold tabular-nums"
+                    value={openingCashInput}
+                    onChange={(e) => setOpeningCashInput(e.target.value)}
+                    required
+                  />
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {[0, 100000, 200000, 500000].map((preset) => (
+                      <Button
+                        key={preset}
+                        type="button"
+                        size="sm"
+                        variant={Number(openingCashInput) === preset ? "default" : "outline"}
+                        onClick={() => setOpeningCashInput(String(preset))}
+                      >
+                        {formatRupiah(preset)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <Button type="submit" size="lg" className="w-full" disabled={isPending}>
+                  {isPending ? "Membuka Shift…" : "Buka Shift Sekarang"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card className="flex flex-col justify-between lg:col-span-5">
+            <CardHeader>
+              <CardTitle className="text-base">Status Cabang &amp; Shift Terakhir</CardTitle>
+              <CardDescription>
+                Ringkasan kesiapan kasir sebelum memulai operasional.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+              <div className="space-y-2 rounded-lg border border-border bg-zinc-50 p-3.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Cabang Aktif</span>
+                  <span className="font-semibold text-zinc-900">{outletName}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Kasir Bertugas</span>
+                  <span className="font-semibold text-zinc-900">{cashierName}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Katalog Produk</span>
+                  <span className="font-semibold tabular-nums text-zinc-900">
+                    {products.length} SKU siap jual
+                  </span>
+                </div>
               </div>
-              <Button type="submit" className="w-full" disabled={isPending}>
-                {isPending ? "Membuka Shift…" : "Buka Shift Sekarang"}
+
+              {lastClosedShift ? (
+                <div className="space-y-1.5 rounded-lg border border-border p-3.5 text-xs">
+                  <p className="font-semibold text-zinc-900">Shift Terakhir Ditutup</p>
+                  <p className="text-muted-foreground">
+                    Oleh {lastClosedShift.cashierName} &middot;{" "}
+                    {new Date(lastClosedShift.closedAt).toLocaleString("id-ID")}
+                  </p>
+                  <div className="flex justify-between pt-1">
+                    <span className="text-muted-foreground">Ekspektasi Kas</span>
+                    <span className="font-medium tabular-nums">
+                      {formatRupiah(lastClosedShift.expectedCash)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Kas Aktual</span>
+                    <span className="font-semibold tabular-nums text-emerald-700">
+                      {formatRupiah(lastClosedShift.actualCash)}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="rounded-lg border border-dashed border-border p-3.5 text-xs text-muted-foreground">
+                  Belum ada riwayat shift tertutup di cabang ini.
+                </p>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() => setActiveTab("history")}
+              >
+                <History className="h-4 w-4" aria-hidden="true" />
+                Lihat Riwayat Transaksi ({recentSales.length})
               </Button>
-            </form>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {activeTab === "cashier" && activeShift && (

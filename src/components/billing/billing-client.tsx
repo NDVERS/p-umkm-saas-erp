@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, QrCode, ShieldAlert, Upload } from "lucide-react";
+import { CheckCircle2, ImagePlus, QrCode, ShieldAlert, Upload, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,7 +37,7 @@ interface BillingClientProps {
   subscriptionEndsAt: string | null;
   trialEndsAt: string | null;
   isSuperadmin: boolean;
-  qrisImagePath: string | null;
+  qrisOptions: Array<{ label: string; src: string }>;
   plans: PlanItem[];
   payments: PaymentHistoryItem[];
   quotas: {
@@ -55,6 +55,56 @@ function formatRupiah(amount: number) {
   }).format(amount);
 }
 
+function QuotaProgressCard({
+  label,
+  current,
+  max,
+}: {
+  label: string;
+  current: number;
+  max: number;
+}) {
+  const isUnlimited = max <= 0;
+  const pct = isUnlimited ? 15 : Math.min(100, Math.round((current / max) * 100));
+  const barColor = isUnlimited
+    ? "bg-emerald-600"
+    : pct >= 100
+    ? "bg-red-600"
+    : pct >= 80
+    ? "bg-amber-500"
+    : "bg-emerald-600";
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardDescription>{label}</CardDescription>
+          {!isUnlimited && (
+            <span className="text-xs font-medium tabular-nums text-muted-foreground">
+              {pct}%
+            </span>
+          )}
+        </div>
+        <CardTitle className="text-xl tabular-nums">
+          {current} / {isUnlimited ? "∞" : max}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div
+          role="progressbar"
+          aria-label={label}
+          aria-valuenow={isUnlimited ? current : pct}
+          aria-valuemin={0}
+          aria-valuemax={isUnlimited ? undefined : 100}
+          className="h-2 w-full overflow-hidden rounded-full bg-zinc-100"
+        >
+          <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function BillingClient({
   currentPlanId,
   currentPlanName,
@@ -62,19 +112,59 @@ export function BillingClient({
   subscriptionEndsAt,
   trialEndsAt,
   isSuperadmin,
-  qrisImagePath,
+  qrisOptions,
   plans,
   payments,
   quotas,
 }: BillingClientProps) {
   const paidPlans = plans.filter((p) => p.priceMonthly > 0);
   const [selectedPlanId, setSelectedPlanId] = useState(paidPlans[0]?.id ?? "");
+  const [selectedQrisIdx, setSelectedQrisIdx] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [state, formAction, pending] = useActionState(
     submitSubscriptionPaymentAction,
     null
   );
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   const selectedPlan = paidPlans.find((p) => p.id === selectedPlanId);
+  const activeQris = qrisOptions[selectedQrisIdx] ?? qrisOptions[0] ?? null;
+
+  function handleSelectPlanForUpgrade(planId: string) {
+    setSelectedPlanId(planId);
+    const el = document.getElementById("upgrade-payment-form");
+    if (el) {
+      const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: prefersReduced ? "auto" : "smooth", block: "start" });
+    }
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (file) {
+      setPreviewUrl(URL.createObjectURL(file));
+      setSelectedFileName(file.name);
+    } else {
+      setPreviewUrl(null);
+      setSelectedFileName(null);
+    }
+  }
+
+  function clearFile() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setSelectedFileName(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
 
   return (
     <div className="space-y-6">
@@ -107,73 +197,81 @@ export function BillingClient({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Penggunaan Cabang</CardDescription>
-            <CardTitle className="text-xl">
-              {quotas.outlets.current} / {quotas.outlets.max === 0 ? "∞" : quotas.outlets.max}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Penggunaan Produk</CardDescription>
-            <CardTitle className="text-xl">
-              {quotas.products.current} /{" "}
-              {quotas.products.max === 0 ? "∞" : quotas.products.max}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Penggunaan Karyawan</CardDescription>
-            <CardTitle className="text-xl">
-              {quotas.users.current} / {quotas.users.max === 0 ? "∞" : quotas.users.max}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+        <QuotaProgressCard
+          label="Penggunaan Cabang"
+          current={quotas.outlets.current}
+          max={quotas.outlets.max}
+        />
+        <QuotaProgressCard
+          label="Penggunaan Produk"
+          current={quotas.products.current}
+          max={quotas.products.max}
+        />
+        <QuotaProgressCard
+          label="Penggunaan Karyawan"
+          current={quotas.users.current}
+          max={quotas.users.max}
+        />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-3">
         {plans.map((p) => {
           const isCurrent = p.id === currentPlanId;
+          const isPaid = p.priceMonthly > 0;
           return (
             <Card
               key={p.id}
-              className={isCurrent ? "border-emerald-500 ring-1 ring-emerald-500" : ""}
+              className={`flex h-full flex-col justify-between ${
+                isCurrent ? "border-emerald-500 ring-1 ring-emerald-500" : ""
+              }`}
             >
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base">{p.name}</CardTitle>
-                  {isCurrent && <Badge variant="success">Aktif</Badge>}
+              <div>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base">{p.name}</CardTitle>
+                    {isCurrent && <Badge variant="success">Aktif</Badge>}
+                  </div>
+                  <CardDescription className="text-lg font-bold tabular-nums text-zinc-900">
+                    {p.priceMonthly === 0 ? "Gratis" : `${formatRupiah(p.priceMonthly)}/bln`}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-1.5 text-xs text-muted-foreground">
+                  <p className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                    Maks. {p.maxOutlets === 0 ? "Unlimited" : p.maxOutlets} Cabang
+                  </p>
+                  <p className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                    Maks. {p.maxProducts === 0 ? "Unlimited" : p.maxProducts} Produk
+                  </p>
+                  <p className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                    Maks. {p.maxUsers === 0 ? "Unlimited" : p.maxUsers} Karyawan
+                  </p>
+                </CardContent>
+              </div>
+              {isPaid && !isCurrent && (
+                <div className="px-6 pb-6 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => handleSelectPlanForUpgrade(p.id)}
+                  >
+                    Pilih Paket
+                  </Button>
                 </div>
-                <CardDescription className="text-lg font-bold text-zinc-900">
-                  {p.priceMonthly === 0 ? "Gratis" : `${formatRupiah(p.priceMonthly)}/bln`}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-1.5 text-xs text-muted-foreground">
-                <p className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
-                  Maks. {p.maxOutlets === 0 ? "Unlimited" : p.maxOutlets} Cabang
-                </p>
-                <p className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
-                  Maks. {p.maxProducts === 0 ? "Unlimited" : p.maxProducts} Produk
-                </p>
-                <p className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
-                  Maks. {p.maxUsers === 0 ? "Unlimited" : p.maxUsers} Karyawan
-                </p>
-              </CardContent>
+              )}
             </Card>
           );
         })}
       </div>
 
-      <Card>
+      <Card id="upgrade-payment-form" className="scroll-mt-20">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <QrCode className="h-4 w-4 text-emerald-700" />
+            <QrCode className="h-4 w-4 text-emerald-700" aria-hidden="true" />
             Upgrade Paket via QRIS Manual
           </CardTitle>
           <CardDescription>
@@ -182,33 +280,44 @@ export function BillingClient({
         </CardHeader>
         <CardContent className="grid gap-6 md:grid-cols-2">
           <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-zinc-50 p-6 text-center">
-            {qrisImagePath ? (
+            {qrisOptions.length > 1 && (
+              <div className="mb-4 flex gap-2">
+                {qrisOptions.map((opt, idx) => (
+                  <Button
+                    key={opt.src}
+                    type="button"
+                    size="sm"
+                    variant={selectedQrisIdx === idx ? "default" : "outline"}
+                    onClick={() => setSelectedQrisIdx(idx)}
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            {activeQris ? (
               <img
-                src={qrisImagePath}
-                alt="QRIS Pembayaran KasirKu ERP"
+                src={activeQris.src}
+                alt={activeQris.label}
                 width={256}
                 height={256}
                 className="max-h-64 w-auto rounded-md border border-border bg-white p-2"
               />
             ) : (
-              <div className="space-y-2 text-xs text-muted-foreground">
-                <QrCode className="mx-auto h-12 w-12 text-zinc-400" />
-                <p className="font-medium text-zinc-700">Gambar QRIS belum tersedia</p>
+              <div className="max-w-xs space-y-2 text-xs text-muted-foreground">
+                <QrCode className="mx-auto h-12 w-12 text-zinc-400" aria-hidden="true" />
+                <p className="font-medium text-zinc-700">
+                  QRIS pembayaran sedang disiapkan admin
+                </p>
                 <p>
-                  Letakkan file gambar QRIS statis di{" "}
-                  <code className="rounded bg-zinc-200 px-1 py-0.5">
-                    public/qris/qris-dana.png
-                  </code>{" "}
-                  atau{" "}
-                  <code className="rounded bg-zinc-200 px-1 py-0.5">
-                    public/qris/qris-gopay.png
-                  </code>
-                  .
+                  Hubungi admin untuk informasi transfer atau konfirmasi pembayaran manual.
                 </p>
               </div>
             )}
+
             {selectedPlan && (
-              <p className="mt-3 text-sm font-semibold text-zinc-900">
+              <p className="mt-3 text-sm font-semibold tabular-nums text-zinc-900">
                 Nominal Transfer: {formatRupiah(selectedPlan.priceMonthly)}
               </p>
             )}
@@ -254,13 +363,55 @@ export function BillingClient({
 
             <div className="space-y-1.5">
               <Label htmlFor="proofFile">Bukti Transfer QRIS (JPG/PNG/WebP, maks. 5MB)</Label>
-              <Input
-                id="proofFile"
-                name="proofFile"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                required
-              />
+              <div className="rounded-lg border border-dashed border-zinc-300 bg-zinc-50/70 p-4">
+                <input
+                  ref={fileInputRef}
+                  id="proofFile"
+                  name="proofFile"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleFileChange}
+                  className="sr-only"
+                  required
+                />
+                {previewUrl ? (
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={previewUrl}
+                      alt="Preview bukti transfer"
+                      width={72}
+                      height={72}
+                      className="h-18 w-18 rounded-md border border-border object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-medium text-zinc-900">
+                        {selectedFileName}
+                      </p>
+                      <p className="text-[11px] text-emerald-700">Siap diunggah</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Hapus gambar bukti transfer"
+                      onClick={clearFile}
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                ) : (
+                  <label
+                    htmlFor="proofFile"
+                    className="flex cursor-pointer flex-col items-center gap-1.5 py-2 text-center text-xs text-muted-foreground hover:text-zinc-900"
+                  >
+                    <ImagePlus className="h-6 w-6 text-zinc-400" aria-hidden="true" />
+                    <span className="font-medium text-zinc-700">
+                      Klik untuk pilih gambar bukti transfer
+                    </span>
+                    <span>PNG, JPG, atau WebP maksimal 5MB</span>
+                  </label>
+                )}
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -308,7 +459,7 @@ export function BillingClient({
                       {new Date(pay.createdAt).toLocaleString("id-ID")}
                     </td>
                     <td className="px-4 py-3 font-medium">{pay.planName}</td>
-                    <td className="px-4 py-3 text-right font-semibold">
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
                       {formatRupiah(pay.amount)}
                     </td>
                     <td className="px-4 py-3">

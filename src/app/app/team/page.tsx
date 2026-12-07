@@ -27,6 +27,7 @@ export default async function TeamPage() {
 
   return (
     <TeamClient
+      currentMemberId={ctx.activeMembership.id}
       outletQuota={{
         current: outletQuota.current,
         max: outletQuota.max,
