@@ -1,0 +1,390 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum PaymentReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MemberRole {
+  OWNER
+  MANAGER
+  CASHIER
+  WAREHOUSE
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+  SALE
+  VOID
+  OPNAME
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum PaymentMethod {
+  CASH
+  QRIS
+  TRANSFER
+  DEBIT
+}
+
+enum SaleStatus {
+  COMPLETED
+  VOID
+}
+
+enum ClockInMode {
+  MOBILE_GPS
+  KIOSK_PIN
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+}
+
+// ==========================================
+// 1. CORE TENANT, SUBSCRIPTION & RBAC
+// ==========================================
+
+model Plan {
+  id           String   @id @default(cuid())
+  code         String   @unique // FREE, GROWTH, BUSINESS
+  name         String
+  priceMonthly Int      @default(0)
+  maxOutlets   Int      @default(1)
+  maxProducts  Int      @default(50)
+  maxUsers     Int      @default(3)
+  featuresJson Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenants              Tenant[]
+  subscriptionPayments SubscriptionPayment[]
+}
+
+model Tenant {
+  id                 String             @id @default(cuid())
+  name               String
+  slug               String             @unique
+  planId             String
+  plan               Plan               @relation(fields: [planId], references: [id])
+  subscriptionStatus SubscriptionStatus @default(TRIAL)
+  trialEndsAt        DateTime?
+  subscriptionEndsAt DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  outlets              Outlet[]
+  members              TenantMember[]
+  subscriptionPayments SubscriptionPayment[]
+  categories           Category[]
+  products             Product[]
+  productVariants      ProductVariant[]
+  outletStocks         OutletStock[]
+  stockMovements       StockMovement[]
+  cashierShifts        CashierShift[]
+  sales                Sale[]
+  saleItems            SaleItem[]
+  attendanceLogs       AttendanceLog[]
+}
+
+model SubscriptionPayment {
+  id            String              @id @default(cuid())
+  tenantId      String
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  targetPlanId  String
+  targetPlan    Plan                @relation(fields: [targetPlanId], references: [id])
+  amount        Int
+  paymentMethod String              @default("QRIS_MANUAL")
+  proofImageUrl String
+  notes         String?
+  status        PaymentReviewStatus @default(PENDING)
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([tenantId, status])
+}
+
+model Outlet {
+  id                   String   @id @default(cuid())
+  tenantId             String
+  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name                 String
+  address              String?
+  phone                String?
+  latitude             Float?
+  longitude            Float?
+  geofenceRadiusMeters Int?     @default(100)
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  memberAccesses MemberOutletAccess[]
+  outletStocks   OutletStock[]
+  stockMovements StockMovement[]
+  cashierShifts  CashierShift[]
+  sales          Sale[]
+  attendanceLogs AttendanceLog[]
+
+  @@index([tenantId])
+}
+
+model UserProfile {
+  id        String   @id // Matches Supabase Auth user.id (UUID)
+  email     String   @unique
+  fullName  String
+  avatarUrl String?
+  isSuperadmin Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships TenantMember[]
+}
+
+model TenantMember {
+  id        String     @id @default(cuid())
+  tenantId  String
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      MemberRole @default(CASHIER)
+  pinHash   String?
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  outletAccesses MemberOutletAccess[]
+  stockMovements StockMovement[]
+  cashierShifts  CashierShift[]
+  sales          Sale[]
+  attendanceLogs AttendanceLog[]
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+model MemberOutletAccess {
+  id             String       @id @default(cuid())
+  tenantMemberId String
+  tenantMember   TenantMember @relation(fields: [tenantMemberId], references: [id], onDelete: Cascade)
+  outletId       String
+  outlet         Outlet       @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantMemberId, outletId])
+}
+
+// ==========================================
+// 2. PRODUK & INVENTORI (PER CABANG)
+// ==========================================
+
+model Category {
+  id        String    @id @default(cuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime  @default(now())
+
+  products  Product[]
+
+  @@unique([tenantId, name])
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  name        String
+  sku         String?
+  barcode     String?
+  unit        String    @default("pcs")
+  hasVariants Boolean   @default(false)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  variants    ProductVariant[]
+
+  @@index([tenantId, isActive])
+  @@index([tenantId, barcode])
+}
+
+model ProductVariant {
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name         String   @default("Default")
+  sku          String?
+  barcode      String?
+  costPrice    Int      @default(0) // HPP dalam Rupiah
+  sellingPrice Int      @default(0) // Harga Jual dalam Rupiah
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  outletStocks   OutletStock[]
+  stockMovements StockMovement[]
+  saleItems      SaleItem[]
+
+  @@index([tenantId, productId])
+  @@index([tenantId, barcode])
+}
+
+model OutletStock {
+  id            String         @id @default(cuid())
+  tenantId      String
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outletId      String
+  outlet        Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  variantId     String
+  variant       ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  quantity      Int            @default(0)
+  minStockAlert Int            @default(5)
+  updatedAt     DateTime       @updatedAt
+
+  @@unique([outletId, variantId])
+  @@index([tenantId, outletId])
+}
+
+model StockMovement {
+  id            String            @id @default(cuid())
+  tenantId      String
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outletId      String
+  outlet        Outlet            @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  variantId     String
+  variant       ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  type          StockMovementType
+  quantityDelta Int
+  referenceId   String?
+  notes         String?
+  createdById   String?
+  createdBy     TenantMember?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime          @default(now())
+
+  @@index([tenantId, outletId, createdAt])
+}
+
+// ==========================================
+// 3. KASIR / POS & SHIFT
+// ==========================================
+
+model CashierShift {
+  id              String       @id @default(cuid())
+  tenantId        String
+  tenant          Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outletId        String
+  outlet          Outlet       @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  cashierMemberId String
+  cashierMember   TenantMember @relation(fields: [cashierMemberId], references: [id])
+  openedAt        DateTime     @default(now())
+  closedAt        DateTime?
+  openingCash     Int          @default(0)
+  expectedCash    Int?
+  actualCash      Int?
+  notes           String?
+  status          ShiftStatus  @default(OPEN)
+
+  sales           Sale[]
+
+  @@index([tenantId, outletId, status])
+}
+
+model Sale {
+  id              String        @id @default(cuid())
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outletId        String
+  outlet          Outlet        @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  shiftId         String
+  shift           CashierShift  @relation(fields: [shiftId], references: [id])
+  cashierMemberId String
+  cashierMember   TenantMember  @relation(fields: [cashierMemberId], references: [id])
+  invoiceNumber   String
+  subtotal        Int
+  discountAmount  Int           @default(0)
+  taxAmount       Int           @default(0)
+  totalAmount     Int
+  paymentMethod   PaymentMethod @default(CASH)
+  paidAmount      Int
+  changeAmount    Int           @default(0)
+  status          SaleStatus    @default(COMPLETED)
+  voidReason      String?
+  createdAt       DateTime      @default(now())
+
+  items           SaleItem[]
+
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, outletId, createdAt])
+}
+
+model SaleItem {
+  id                  String         @id @default(cuid())
+  tenantId            String
+  tenant              Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  saleId              String
+  sale                Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  variantId           String
+  variant             ProductVariant @relation(fields: [variantId], references: [id])
+  productNameSnapshot String
+  costPriceSnapshot   Int
+  unitPrice           Int
+  quantity            Int
+  subtotal            Int
+
+  @@index([saleId])
+}
+
+// ==========================================
+// 4. ABSENSI KARYAWAN
+// ==========================================
+
+model AttendanceLog {
+  id               String           @id @default(cuid())
+  tenantId         String
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outletId         String
+  outlet           Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  memberId         String
+  member           TenantMember     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  date             String           // Format YYYY-MM-DD (WIB/WITA/WIT sesuai outlet)
+  clockInAt        DateTime
+  clockOutAt       DateTime?
+  clockInMode      ClockInMode
+  clockInLat       Float?
+  clockInLng       Float?
+  isWithinGeofence Boolean?
+  status           AttendanceStatus @default(PRESENT)
+  notes            String?
+  createdAt        DateTime         @default(now())
+
+  @@unique([tenantId, memberId, date])
+  @@index([tenantId, outletId, date])
+}
