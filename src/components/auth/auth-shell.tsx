@@ -10,9 +10,9 @@ interface AuthShellProps {
 
 export function AuthShell({ title, description, children, footer }: AuthShellProps) {
   return (
-    <div className="grid min-h-screen bg-white lg:grid-cols-12">
-      {/* Left Brand Panel (Dark zinc-900) */}
-      <aside className="flex flex-col justify-between bg-zinc-900 px-6 py-6 text-zinc-100 lg:col-span-5 lg:px-10 lg:py-12">
+    <div className="flex min-h-screen flex-col bg-white lg:grid lg:grid-cols-12">
+      {/* Left Brand Panel (Dark zinc-900; compact top bar on mobile) */}
+      <aside className="bg-zinc-900 px-5 py-3.5 text-zinc-100 lg:col-span-5 lg:flex lg:flex-col lg:justify-between lg:px-10 lg:py-12">
         <div className="flex items-center justify-between lg:block">
           <Link
             href="/"
@@ -74,7 +74,7 @@ export function AuthShell({ title, description, children, footer }: AuthShellPro
       </aside>
 
       {/* Right Form Panel */}
-      <main className="flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8 lg:col-span-7">
+      <main className="flex flex-1 flex-col items-center justify-start px-4 pt-6 pb-10 sm:px-8 lg:col-span-7 lg:justify-center lg:py-12">
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-2">
             <Link
