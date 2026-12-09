@@ -545,21 +545,21 @@ export function InventoryClient({
         </div>
 
         {activeTab !== "movements" && (
-          <div className="flex gap-2">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:flex-initial">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari nama / SKU / barcode..."
-                className="w-56 pl-8"
+                placeholder="Cari nama / SKU / barcode…"
+                className="w-full pl-8 sm:w-56"
               />
             </div>
             <select
               aria-label="Filter kategori produk"
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-auto"
             >
               <option value="ALL">Semua Kategori</option>
               {categories.map((c) => (

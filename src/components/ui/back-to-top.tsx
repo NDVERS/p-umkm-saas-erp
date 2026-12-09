@@ -46,7 +46,7 @@ export function BackToTop({ containerId }: BackToTopProps) {
       type="button"
       onClick={scrollToTop}
       aria-label="Kembali ke atas"
-      className="no-print fixed bottom-5 right-5 z-40 inline-flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-sm transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
+      className="no-print fixed bottom-4 right-4 z-40 inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-700 shadow-sm transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 motion-reduce:transition-none sm:bottom-5 sm:right-5 sm:h-10 sm:w-10"
     >
       <ArrowUp className="h-4 w-4" aria-hidden="true" />
     </button>

@@ -551,18 +551,20 @@ export function AttendanceClient({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">Rekap Kehadiran ({outletName})</h2>
-            <div className="flex gap-2">
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
               <Input
                 type="date"
+                aria-label="Filter tanggal absensi"
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
-                className="w-40"
+                className="w-full sm:w-40"
               />
               <Input
+                aria-label="Cari nama karyawan"
                 value={searchEmployee}
                 onChange={(e) => setSearchEmployee(e.target.value)}
-                placeholder="Cari karyawan..."
-                className="w-48"
+                placeholder="Cari karyawan…"
+                className="w-full sm:w-48"
               />
             </div>
           </div>
