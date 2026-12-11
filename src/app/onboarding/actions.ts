@@ -111,14 +111,17 @@ export async function createWorkspaceAction(
   });
 
   const cookieStore = await cookies();
+  const isProd = process.env.NODE_ENV === "production";
   cookieStore.set(ACTIVE_TENANT_COOKIE, tenant.id, {
     httpOnly: true,
     sameSite: "lax",
+    secure: isProd,
     path: "/",
   });
   cookieStore.set(ACTIVE_OUTLET_COOKIE, outlet.id, {
     httpOnly: true,
     sameSite: "lax",
+    secure: isProd,
     path: "/",
   });
 

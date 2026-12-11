@@ -8,6 +8,16 @@ import { hasPermission } from "@/lib/rbac/permissions";
 import { haversineMeters } from "@/lib/attendance/geo";
 import { hashPin, verifyPin } from "@/lib/attendance/pin";
 
+const MAX_KIOSK_ATTEMPTS = 5;
+const KIOSK_COOLDOWN_MS = 60_000;
+
+const globalForRateLimit = globalThis as unknown as {
+  kioskPinAttempts?: Map<string, { count: number; lockedUntil: number }>;
+};
+const kioskPinAttempts =
+  globalForRateLimit.kioskPinAttempts ??
+  (globalForRateLimit.kioskPinAttempts = new Map());
+
 function getTodayDateWib(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
@@ -142,6 +152,16 @@ export async function kioskClockAction(pin: string) {
     return { error: "Pilih cabang aktif terlebih dahulu." };
   }
 
+  const rateKey = `${ctx.tenant.id}:${outlet.id}`;
+  const now = Date.now();
+  const rateState = kioskPinAttempts.get(rateKey);
+  if (rateState && rateState.lockedUntil > now) {
+    const remainingSec = Math.ceil((rateState.lockedUntil - now) / 1000);
+    return {
+      error: `Terlalu banyak percobaan PIN salah. Silakan tunggu ${remainingSec} detik sebelum mencoba lagi.`,
+    };
+  }
+
   const parsedPin = pinSchema.safeParse(pin);
   if (!parsedPin.success) {
     return { error: parsedPin.error.issues[0]?.message ?? "PIN tidak valid." };
@@ -170,8 +190,23 @@ export async function kioskClockAction(pin: string) {
   });
 
   if (!matchedMember) {
-    return { error: "PIN tidak dikenali atau tidak memiliki akses ke cabang ini." };
+    const nextCount = (rateState && rateState.lockedUntil <= now ? rateState.count : 0) + 1;
+    if (nextCount >= MAX_KIOSK_ATTEMPTS) {
+      kioskPinAttempts.set(rateKey, {
+        count: 0,
+        lockedUntil: now + KIOSK_COOLDOWN_MS,
+      });
+      return {
+        error: "Terlalu banyak percobaan PIN salah (5×). Kiosk dikunci sementara selama 60 detik.",
+      };
+    }
+    kioskPinAttempts.set(rateKey, { count: nextCount, lockedUntil: 0 });
+    return {
+      error: `PIN tidak dikenali atau tidak memiliki akses ke cabang ini (percobaan ${nextCount}/${MAX_KIOSK_ATTEMPTS}).`,
+    };
   }
+
+  kioskPinAttempts.delete(rateKey);
 
   const today = getTodayDateWib();
   const existing = await prisma.attendanceLog.findUnique({

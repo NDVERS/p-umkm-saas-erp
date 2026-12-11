@@ -17,9 +17,11 @@ export async function switchTenantAction(tenantId: string) {
   }
 
   const cookieStore = await cookies();
+  const isProd = process.env.NODE_ENV === "production";
   cookieStore.set(ACTIVE_TENANT_COOKIE, target.tenantId, {
     httpOnly: true,
     sameSite: "lax",
+    secure: isProd,
     path: "/",
   });
 
@@ -28,6 +30,7 @@ export async function switchTenantAction(tenantId: string) {
     cookieStore.set(ACTIVE_OUTLET_COOKIE, firstOutlet.id, {
       httpOnly: true,
       sameSite: "lax",
+      secure: isProd,
       path: "/",
     });
   } else {
@@ -48,6 +51,7 @@ export async function switchOutletAction(outletId: string) {
   cookieStore.set(ACTIVE_OUTLET_COOKIE, outletId, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
   });
 

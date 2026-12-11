@@ -1,9 +1,34 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getTenantContext } from "@/lib/auth/tenant-context";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { renderReportPdfBuffer } from "@/lib/reports/pdf-document";
+
+const exportQuerySchema = z.object({
+  type: z.enum(["sales", "stock", "attendance"]).default("sales"),
+  format: z.enum(["xlsx", "pdf"]).default("xlsx"),
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal tidak valid")
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal tidak valid")
+    .optional(),
+});
+
+/**
+ * Mencegah Excel Formula Injection (CSV/XLSX Injection) pada sel string.
+ */
+function sanitizeSpreadsheetCell(value: string | number): string | number {
+  if (typeof value !== "string") return value;
+  if (/^[=+\-@\t\r]/.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+}
 
 export async function GET(request: Request) {
   const ctx = await getTenantContext();
@@ -17,17 +42,32 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const type = (searchParams.get("type") ?? "sales") as "sales" | "stock" | "attendance";
-  const format = (searchParams.get("format") ?? "xlsx") as "xlsx" | "pdf";
+  const parsedQuery = exportQuerySchema.safeParse({
+    type: searchParams.get("type") ?? undefined,
+    format: searchParams.get("format") ?? undefined,
+    from: searchParams.get("from") ?? undefined,
+    to: searchParams.get("to") ?? undefined,
+  });
+
+  if (!parsedQuery.success) {
+    return NextResponse.json({ error: "Parameter export tidak valid." }, { status: 400 });
+  }
+
+  const { type, format } = parsedQuery.data;
+
   const wibFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
   const now = new Date();
   const fromStr =
-    searchParams.get("from") ??
+    parsedQuery.data.from ??
     wibFormatter.format(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
-  const toStr = searchParams.get("to") ?? wibFormatter.format(now);
+  const toStr = parsedQuery.data.to ?? wibFormatter.format(now);
 
   const fromDate = new Date(`${fromStr}T00:00:00+07:00`);
   const toDate = new Date(`${toStr}T23:59:59.999+07:00`);
+  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime()) || fromDate > toDate) {
+    return NextResponse.json({ error: "Rentang tanggal tidak valid." }, { status: 400 });
+  }
+
   const canViewProfit = hasPermission(ctx.role, "report.view_profit_hpp");
 
   let title = "";
@@ -113,18 +153,22 @@ export async function GET(request: Request) {
     ]);
   }
 
-  const filenameBase = `laporan-${type}-${outlet.name.toLowerCase().replace(/\s+/g, "-")}`;
+  const safeOutletSlug = outlet.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+  const filenameBase = `laporan-${type}-${safeOutletSlug || "cabang"}`;
 
   if (format === "xlsx") {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Laporan");
-    sheet.addRow([`${ctx.tenant.name} — ${outlet.name}`]);
-    sheet.addRow([title]);
+    sheet.addRow([sanitizeSpreadsheetCell(`${ctx.tenant.name} — ${outlet.name}`)]);
+    sheet.addRow([sanitizeSpreadsheetCell(title)]);
     sheet.addRow([]);
     const headerRow = sheet.addRow(headers);
     headerRow.font = { bold: true };
     for (const r of rows) {
-      sheet.addRow(r);
+      sheet.addRow(r.map(sanitizeSpreadsheetCell));
     }
 
     const buffer = await workbook.xlsx.writeBuffer();

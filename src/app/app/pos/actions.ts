@@ -337,11 +337,13 @@ export async function voidSaleAction(input: z.infer<typeof voidSaleSchema>) {
   }
 
   try {
+    const accessibleOutletIds = ctx.accessibleOutlets.map((o) => o.id);
     await prisma.$transaction(async (tx) => {
       const sale = await tx.sale.findFirst({
         where: {
           id: parsed.data.saleId,
           tenantId: ctx.tenant.id,
+          outletId: { in: accessibleOutletIds },
         },
         include: { items: true },
       });
