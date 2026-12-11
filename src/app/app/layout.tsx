@@ -2,8 +2,6 @@ import { Suspense } from "react";
 import { getTenantContext } from "@/lib/auth/tenant-context";
 import { AppShell } from "@/components/layout/app-shell";
 
-export const instant = false;
-
 async function WorkspaceLoader({ children }: { children: React.ReactNode }) {
   const ctx = await getTenantContext();
 

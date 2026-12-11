@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Archive, ArrowDownUp, ClipboardList, PackagePlus, Plus, Search, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,6 +71,7 @@ export function InventoryClient({
   variants,
   movements,
 }: InventoryClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<"products" | "opname" | "movements">("products");
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
@@ -124,6 +126,7 @@ export function InventoryClient({
       setNewCategoryName("");
       setShowCategoryForm(false);
       setFeedback({ type: "success", text: "Kategori berhasil ditambahkan." });
+      router.refresh();
     });
   }
 
@@ -161,6 +164,7 @@ export function InventoryClient({
       ]);
       setShowProductForm(false);
       setFeedback({ type: "success", text: "Produk berhasil ditambahkan ke cabang aktif." });
+      router.refresh();
     });
   }
 
@@ -186,6 +190,7 @@ export function InventoryClient({
       setAdjustQty("1");
       setAdjustNotes("");
       setFeedback({ type: "success", text: "Mutasi stok berhasil disimpan." });
+      router.refresh();
     });
   }
 
@@ -211,6 +216,7 @@ export function InventoryClient({
         return next;
       });
       setFeedback({ type: "success", text: `Stok opname ${variant.productName} tersimpan.` });
+      router.refresh();
     });
   }
 
@@ -219,6 +225,7 @@ export function InventoryClient({
     startTransition(async () => {
       await archiveProductAction(productId);
       setFeedback({ type: "success", text: `Produk "${name}" diarsipkan.` });
+      router.refresh();
     });
   }
 

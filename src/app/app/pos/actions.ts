@@ -18,7 +18,7 @@ const closeShiftSchema = z.object({
 const checkoutSchema = z.object({
   shiftId: z.string().min(1),
   paymentMethod: z.enum(["CASH", "QRIS", "TRANSFER", "DEBIT"]),
-  discountAmount: z.coerce.number().int().min(0).default(0),
+  discountPercent: z.coerce.number().min(0, "Diskon minimal 0%").max(100, "Diskon maksimal 100%").default(0),
   paidAmount: z.coerce.number().int().min(0),
   items: z
     .array(
@@ -224,7 +224,8 @@ export async function checkoutSaleAction(input: z.infer<typeof checkoutSchema>) 
         });
       }
 
-      const discountAmount = Math.min(parsed.data.discountAmount, subtotal);
+      const computedDiscount = Math.round((subtotal * parsed.data.discountPercent) / 100);
+      const discountAmount = Math.min(Math.max(0, computedDiscount), subtotal);
       const totalAmount = Math.max(0, subtotal - discountAmount);
 
       const paidAmount =

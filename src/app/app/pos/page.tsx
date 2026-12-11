@@ -126,6 +126,8 @@ export default async function PosPage() {
 
   return (
     <PosClient
+      tenantId={ctx.tenant.id}
+      outletId={outlet.id}
       tenantName={ctx.tenant.name}
       outletName={outlet.name}
       outletAddress={outlet.address}

@@ -64,6 +64,12 @@ body {
   background-color: #a1a1aa;
 }
 
+@media (max-width: 1023px) {
+  body[data-sticky-cart="true"] .back-to-top-btn {
+    bottom: 4.75rem;
+  }
+}
+
 @media print {
   body * {
     visibility: hidden;

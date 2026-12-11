@@ -1,17 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Ban,
   CreditCard,
   History,
   Minus,
+  PauseCircle,
+  PlayCircle,
   Plus,
   Printer,
   Search,
   ShoppingCart,
   Trash2,
+  X,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,7 +69,16 @@ export interface PosSaleRecord {
   }>;
 }
 
+interface HeldCartRecord {
+  id: string;
+  savedAt: string;
+  discountPercent: number;
+  items: Array<{ variantId: string; qty: number }>;
+}
+
 interface PosClientProps {
+  tenantId: string;
+  outletId: string;
   tenantName: string;
   outletName: string;
   outletAddress: string | null;
@@ -87,6 +101,13 @@ interface PosClientProps {
   recentSales: PosSaleRecord[];
 }
 
+const PAYMENT_METHOD_LABELS: Record<"CASH" | "QRIS" | "TRANSFER" | "DEBIT", string> = {
+  CASH: "Tunai",
+  QRIS: "QRIS",
+  TRANSFER: "Transfer",
+  DEBIT: "Debit",
+};
+
 function formatRupiah(amount: number) {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -96,6 +117,8 @@ function formatRupiah(amount: number) {
 }
 
 export function PosClient({
+  tenantId,
+  outletId,
   tenantName,
   outletName,
   outletAddress,
@@ -107,15 +130,25 @@ export function PosClient({
   products,
   recentSales,
 }: PosClientProps) {
+  const router = useRouter();
+  const holdStorageKey = `kasirku_hold_carts_${tenantId}_${outletId}`;
+
   const [activeTab, setActiveTab] = useState<"cashier" | "history">("cashier");
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [cart, setCart] = useState<Array<PosProductItem & { qty: number }>>([]);
-  const [discountInput, setDiscountInput] = useState("0");
+  const [discountPercentInput, setDiscountPercentInput] = useState("0");
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "QRIS" | "TRANSFER" | "DEBIT">("CASH");
   const [paidInput, setPaidInput] = useState("");
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Hold cart (localStorage per tenant & outlet)
+  const [heldCarts, setHeldCarts] = useState<HeldCartRecord[]>([]);
+
+  // 2-step confirmations
+  const [confirmClearCart, setConfirmClearCart] = useState(false);
+  const [confirmCloseStep, setConfirmCloseStep] = useState(false);
 
   // Shift forms
   const [openingCashInput, setOpeningCashInput] = useState("0");
@@ -123,12 +156,64 @@ export function PosClient({
   const [actualCashInput, setActualCashInput] = useState("");
   const [closeNotes, setCloseNotes] = useState("");
 
-  // Receipt modal
+  // Receipt & Void modals
   const [receiptModal, setReceiptModal] = useState<ReceiptData | null>(null);
-
-  // Void modal
   const [voidTarget, setVoidTarget] = useState<PosSaleRecord | null>(null);
   const [voidReason, setVoidReason] = useState("");
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Load held carts from localStorage
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(holdStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as HeldCartRecord[];
+        if (Array.isArray(parsed)) setHeldCarts(parsed);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [holdStorageKey]);
+
+  // Keyboard shortcut: "/" or "F2" focuses product search/barcode input
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (activeTab !== "cashier" || !activeShift) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if (e.key === "F2" || (e.key === "/" && !isTyping)) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeTab, activeShift]);
+
+  // Signal sticky cart bar presence so BackToTop shifts up on < lg
+  const showStickyMobileBar = activeTab === "cashier" && Boolean(activeShift) && cart.length > 0;
+  useEffect(() => {
+    if (showStickyMobileBar) {
+      document.body.setAttribute("data-sticky-cart", "true");
+    } else {
+      document.body.removeAttribute("data-sticky-cart");
+    }
+    return () => {
+      document.body.removeAttribute("data-sticky-cart");
+    };
+  }, [showStickyMobileBar]);
+
+  function persistHeldCarts(next: HeldCartRecord[]) {
+    setHeldCarts(next);
+    try {
+      localStorage.setItem(holdStorageKey, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  const cartQtyMap = new Map(cart.map((c) => [c.variantId, c.qty]));
 
   const filteredProducts = products.filter((p) => {
     const matchesCat = selectedCategory === "ALL" || p.categoryId === selectedCategory;
@@ -144,6 +229,7 @@ export function PosClient({
 
   function addToCart(item: PosProductItem) {
     setFeedback(null);
+    setConfirmClearCart(false);
     if (item.stock <= 0) {
       setFeedback({ type: "error", text: `Stok "${item.productName}" sedang kosong.` });
       return;
@@ -153,7 +239,10 @@ export function PosClient({
       const existing = prev.find((c) => c.variantId === item.variantId);
       if (existing) {
         if (existing.qty >= item.stock) {
-          setFeedback({ type: "error", text: `Maksimal stok "${item.productName}" adalah ${item.stock}.` });
+          setFeedback({
+            type: "error",
+            text: `Maksimal stok "${item.productName}" adalah ${item.stock}.`,
+          });
           return prev;
         }
         return prev.map((c) =>
@@ -165,6 +254,7 @@ export function PosClient({
   }
 
   function updateQty(variantId: string, delta: number) {
+    setConfirmClearCart(false);
     setCart((prev) =>
       prev
         .map((c) => {
@@ -190,11 +280,57 @@ export function PosClient({
     }
   }
 
+  const rawDiscountPct = Number(discountPercentInput);
+  const discountPct = Number.isFinite(rawDiscountPct)
+    ? Math.min(100, Math.max(0, rawDiscountPct))
+    : 0;
   const subtotal = cart.reduce((acc, item) => acc + item.sellingPrice * item.qty, 0);
-  const discount = Math.min(Math.max(0, Number(discountInput) || 0), subtotal);
-  const totalAmount = Math.max(0, subtotal - discount);
+  const discountAmount = Math.min(Math.round((subtotal * discountPct) / 100), subtotal);
+  const totalAmount = Math.max(0, subtotal - discountAmount);
   const paidAmount = paymentMethod === "CASH" ? Number(paidInput) || 0 : totalAmount;
-  const changeAmount = paymentMethod === "CASH" ? Math.max(0, paidAmount - totalAmount) : 0;
+  const cashShortfall =
+    paymentMethod === "CASH" && cart.length > 0 && paidAmount < totalAmount
+      ? totalAmount - paidAmount
+      : 0;
+  const changeAmount =
+    paymentMethod === "CASH" ? Math.max(0, paidAmount - totalAmount) : 0;
+  const totalItemsCount = cart.reduce((s, i) => s + i.qty, 0);
+
+  function handleHoldCart() {
+    if (cart.length === 0) return;
+    const entry: HeldCartRecord = {
+      id: `${Date.now()}`,
+      savedAt: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+      discountPercent: discountPct,
+      items: cart.map((c) => ({ variantId: c.variantId, qty: c.qty })),
+    };
+    persistHeldCarts([entry, ...heldCarts]);
+    setCart([]);
+    setDiscountPercentInput("0");
+    setPaidInput("");
+    setConfirmClearCart(false);
+    setFeedback({ type: "success", text: "Pesanan ditahan ke daftar sementara." });
+  }
+
+  function handleRestoreHeldCart(held: HeldCartRecord) {
+    const productMap = new Map(products.map((p) => [p.variantId, p]));
+    const restored: Array<PosProductItem & { qty: number }> = [];
+    for (const item of held.items) {
+      const prod = productMap.get(item.variantId);
+      if (prod && prod.stock > 0) {
+        restored.push({ ...prod, qty: Math.min(item.qty, prod.stock) });
+      }
+    }
+    setCart(restored);
+    setDiscountPercentInput(String(held.discountPercent));
+    setPaidInput("");
+    persistHeldCarts(heldCarts.filter((h) => h.id !== held.id));
+    setFeedback({ type: "success", text: "Pesanan tertahan dipanggil kembali ke keranjang." });
+  }
+
+  function handleRemoveHeldCart(id: string) {
+    persistHeldCarts(heldCarts.filter((h) => h.id !== id));
+  }
 
   function handleOpenShift(e: React.FormEvent) {
     e.preventDefault();
@@ -206,12 +342,17 @@ export function PosClient({
         return;
       }
       setFeedback({ type: "success", text: "Shift kasir berhasil dibuka." });
+      router.refresh();
     });
   }
 
-  function handleCloseShift(e: React.FormEvent) {
+  function handleCloseShiftSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!activeShift) return;
+    if (!confirmCloseStep) {
+      setConfirmCloseStep(true);
+      return;
+    }
     setFeedback(null);
     startTransition(async () => {
       const res = await closeShiftAction({
@@ -224,23 +365,25 @@ export function PosClient({
         return;
       }
       setShowCloseShift(false);
+      setConfirmCloseStep(false);
       setActualCashInput("");
       setCloseNotes("");
       setFeedback({
         type: "success",
         text: `Shift ditutup. Ekspektasi kas: ${formatRupiah(res.expectedCash ?? 0)}.`,
       });
+      router.refresh();
     });
   }
 
   function handleCheckout() {
-    if (!activeShift || cart.length === 0) return;
+    if (!activeShift || cart.length === 0 || cashShortfall > 0) return;
     setFeedback(null);
     startTransition(async () => {
       const res = await checkoutSaleAction({
         shiftId: activeShift.id,
         paymentMethod,
-        discountAmount: discount,
+        discountPercent: discountPct,
         paidAmount,
         items: cart.map((c) => ({ variantId: c.variantId, quantity: c.qty })),
       });
@@ -251,8 +394,9 @@ export function PosClient({
       }
 
       setCart([]);
-      setDiscountInput("0");
+      setDiscountPercentInput("0");
       setPaidInput("");
+      setConfirmClearCart(false);
       setReceiptModal({
         ...res.sale,
         tenantName,
@@ -264,6 +408,7 @@ export function PosClient({
         type: "success",
         text: `Transaksi ${res.sale.invoiceNumber} berhasil disimpan.`,
       });
+      router.refresh();
     });
   }
 
@@ -286,11 +431,20 @@ export function PosClient({
         type: "success",
         text: `Transaksi ${voidTarget.invoiceNumber} di-void & stok dikembalikan.`,
       });
+      router.refresh();
     });
   }
 
+  function scrollToCartPanel() {
+    const el = document.getElementById("pos-cart-panel");
+    if (el) {
+      const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: prefersReduced ? "auto" : "smooth", block: "start" });
+    }
+  }
+
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${showStickyMobileBar ? "pb-20 lg:pb-0" : ""}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900">Kasir / POS</h1>
@@ -306,7 +460,7 @@ export function PosClient({
             size="sm"
             onClick={() => setActiveTab("cashier")}
           >
-            <ShoppingCart className="h-4 w-4" />
+            <ShoppingCart className="h-4 w-4" aria-hidden="true" />
             Layar Kasir
           </Button>
           <Button
@@ -314,14 +468,17 @@ export function PosClient({
             size="sm"
             onClick={() => setActiveTab("history")}
           >
-            <History className="h-4 w-4" />
+            <History className="h-4 w-4" aria-hidden="true" />
             Riwayat Transaksi
           </Button>
           {activeShift && (
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => setShowCloseShift((v) => !v)}
+              onClick={() => {
+                setShowCloseShift((v) => !v);
+                setConfirmCloseStep(false);
+              }}
             >
               Tutup Shift
             </Button>
@@ -335,7 +492,7 @@ export function PosClient({
         <Card className="border-amber-300">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Tutup Shift Kasir</CardTitle>
-            <CardDescription>
+            <CardDescription className="tabular-nums">
               Modal awal: {formatRupiah(activeShift.openingCash)} + Penjualan Tunai:{" "}
               {formatRupiah(activeShift.cashSalesTotal)} = Ekspektasi Kas:{" "}
               <span className="font-semibold text-zinc-900">
@@ -344,30 +501,74 @@ export function PosClient({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCloseShift} className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Uang Fisik di Laci (Rp)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  value={actualCashInput}
-                  onChange={(e) => setActualCashInput(e.target.value)}
-                  required
-                />
+            <form onSubmit={handleCloseShiftSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="close-actual" className="text-xs">
+                    Uang Fisik di Laci (Rp)
+                  </Label>
+                  <Input
+                    id="close-actual"
+                    type="number"
+                    min={0}
+                    value={actualCashInput}
+                    onChange={(e) => {
+                      setActualCashInput(e.target.value);
+                      setConfirmCloseStep(false);
+                    }}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="close-notes" className="text-xs">
+                    Catatan Shift (Opsional)
+                  </Label>
+                  <Input
+                    id="close-notes"
+                    value={closeNotes}
+                    onChange={(e) => setCloseNotes(e.target.value)}
+                    placeholder="Selisih / keterangan"
+                  />
+                </div>
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Catatan Shift (Opsional)</Label>
-                <Input
-                  value={closeNotes}
-                  onChange={(e) => setCloseNotes(e.target.value)}
-                  placeholder="Selisih / keterangan"
-                />
-              </div>
-              <div className="flex items-end gap-2">
-                <Button type="submit" disabled={isPending}>
-                  Konfirmasi Tutup Shift
+
+              {confirmCloseStep && (
+                <div
+                  role="alert"
+                  className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                >
+                  Pastikan uang fisik sebesar{" "}
+                  <strong className="tabular-nums">
+                    {formatRupiah(Number(actualCashInput) || 0)}
+                  </strong>{" "}
+                  sudah dihitung (Ekspektasi:{" "}
+                  <strong className="tabular-nums">
+                    {formatRupiah(activeShift.openingCash + activeShift.cashSalesTotal)}
+                  </strong>
+                  ). Klik tombol konfirmasi di bawah untuk menutup shift.
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="submit"
+                  variant={confirmCloseStep ? "destructive" : "default"}
+                  disabled={isPending}
+                >
+                  {isPending
+                    ? "Menutup Shift…"
+                    : confirmCloseStep
+                    ? "Konfirmasi Tutup Shift Sekarang"
+                    : "Tutup Shift"}
                 </Button>
-                <Button type="button" variant="ghost" onClick={() => setShowCloseShift(false)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowCloseShift(false);
+                    setConfirmCloseStep(false);
+                  }}
+                >
                   Batal
                 </Button>
               </div>
@@ -389,6 +590,7 @@ export function PosClient({
           <CardContent>
             <form onSubmit={handleVoidSubmit} className="flex flex-col gap-3 sm:flex-row">
               <Input
+                aria-label="Alasan pembatalan transaksi"
                 value={voidReason}
                 onChange={(e) => setVoidReason(e.target.value)}
                 placeholder="Alasan pembatalan (mis. salah input barang / batal beli)"
@@ -396,7 +598,7 @@ export function PosClient({
               />
               <div className="flex gap-2">
                 <Button type="submit" variant="destructive" disabled={isPending}>
-                  Proses Void
+                  {isPending ? "Memproses…" : "Proses Void"}
                 </Button>
                 <Button type="button" variant="ghost" onClick={() => setVoidTarget(null)}>
                   Batal
@@ -519,33 +721,90 @@ export function PosClient({
 
       {activeTab === "cashier" && activeShift && (
         <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
-            <div className="flex flex-wrap gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <div className="min-w-0 space-y-4 lg:col-span-7">
+            {/* Search & Shortcut Hint */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
                 <Input
+                  ref={searchInputRef}
+                  aria-label="Cari produk atau scan barcode"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={handleSearchKeyDown}
-                  placeholder="Cari produk atau scan barcode lalu Enter..."
+                  placeholder="Cari produk atau scan barcode… (/ atau F2)"
                   className="pl-8"
                 />
               </div>
-              <select
-                aria-label="Filter kategori produk POS"
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="ALL">Semua Kategori</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <Badge variant="outline" className="hidden sm:inline-flex">
+                Shortcut: / atau F2
+              </Badge>
             </div>
 
+            {/* Category Filter Pills */}
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter kategori produk">
+              <Button
+                type="button"
+                size="sm"
+                variant={selectedCategory === "ALL" ? "default" : "outline"}
+                onClick={() => setSelectedCategory("ALL")}
+              >
+                Semua
+              </Button>
+              {categories.map((c) => (
+                <Button
+                  key={c.id}
+                  type="button"
+                  size="sm"
+                  variant={selectedCategory === c.id ? "default" : "outline"}
+                  onClick={() => setSelectedCategory(c.id)}
+                >
+                  {c.name}
+                </Button>
+              ))}
+            </div>
+
+            {/* Held Carts Bar */}
+            {heldCarts.length > 0 && (
+              <div className="rounded-lg border border-zinc-200 bg-white p-3">
+                <p className="mb-2 text-xs font-semibold text-zinc-900">
+                  Pesanan Tertahan ({heldCarts.length})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {heldCarts.map((h) => {
+                    const count = h.items.reduce((acc, it) => acc + it.qty, 0);
+                    return (
+                      <div
+                        key={h.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-border bg-zinc-50 px-2 py-1 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreHeldCart(h)}
+                          className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+                        >
+                          <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          {h.savedAt} ({count} item)
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Hapus pesanan tertahan"
+                          onClick={() => handleRemoveHeldCart(h.id)}
+                          className="ml-1 text-zinc-400 hover:text-red-600"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Product Grid */}
             {filteredProducts.length === 0 ? (
               <div className="rounded-lg border border-dashed border-border bg-white p-8 text-center">
                 <p className="text-sm font-medium text-zinc-900">
@@ -556,7 +815,7 @@ export function PosClient({
                 <p className="mt-1 text-xs text-muted-foreground">
                   {products.length === 0
                     ? "Tambahkan produk terlebih dahulu di halaman Stok & Produk."
-                    : "Coba ubah kata kunci pencarian atau pilih semua kategori."}
+                    : "Coba ubah kata kunci pencarian atau pilih kategori Semua."}
                 </p>
                 <div className="mt-4 flex justify-center gap-2">
                   {products.length === 0 ? (
@@ -583,41 +842,100 @@ export function PosClient({
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredProducts.map((p) => (
-                  <button
-                    key={p.variantId}
-                    type="button"
-                    onClick={() => addToCart(p)}
-                    disabled={p.stock <= 0}
-                    className="flex flex-col justify-between rounded-lg border border-border bg-white p-3.5 text-left transition-colors hover:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <div>
-                      <p className="font-medium text-zinc-900">{p.productName}</p>
-                      {p.variantName !== "Default" && (
-                        <p className="text-xs text-muted-foreground">{p.variantName}</p>
-                      )}
-                    </div>
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="text-sm font-bold tabular-nums text-emerald-700">
-                        {formatRupiah(p.sellingPrice)}
-                      </span>
-                      <Badge variant={p.stock <= 5 ? "warning" : "secondary"}>
-                        Stok {p.stock}
-                      </Badge>
-                    </div>
-                  </button>
-                ))}
+                {filteredProducts.map((p) => {
+                  const inCart = cartQtyMap.get(p.variantId) ?? 0;
+                  const remaining = Math.max(0, p.stock - inCart);
+                  const isMaxed = remaining <= 0;
+                  return (
+                    <button
+                      key={p.variantId}
+                      type="button"
+                      onClick={() => addToCart(p)}
+                      disabled={isMaxed}
+                      className="flex flex-col justify-between rounded-lg border border-border bg-white p-3.5 text-left transition-colors hover:border-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <div>
+                        <p className="font-medium text-zinc-900">{p.productName}</p>
+                        {p.variantName !== "Default" && (
+                          <p className="text-xs text-muted-foreground">{p.variantName}</p>
+                        )}
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold tabular-nums text-emerald-700">
+                          {formatRupiah(p.sellingPrice)}
+                        </span>
+                        <Badge variant={remaining <= 5 ? "warning" : "secondary"}>
+                          Sisa {remaining}
+                        </Badge>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          <Card className="flex flex-col lg:col-span-5">
+          {/* Cart Panel */}
+          <Card id="pos-cart-panel" className="flex scroll-mt-6 flex-col lg:col-span-5">
             <CardHeader className="border-b border-border pb-3">
-              <CardTitle className="flex items-center justify-between text-base">
-                <span>Keranjang Belanja</span>
-                <Badge variant="outline">{cart.reduce((s, i) => s + i.qty, 0)} item</Badge>
-              </CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <span>Keranjang Belanja</span>
+                  <Badge variant="outline">{totalItemsCount} item</Badge>
+                </CardTitle>
+
+                {cart.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleHoldCart}
+                      title="Tahan pesanan sementara"
+                    >
+                      <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Tahan
+                    </Button>
+                    {confirmClearCart ? (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => {
+                            setCart([]);
+                            setDiscountPercentInput("0");
+                            setPaidInput("");
+                            setConfirmClearCart(false);
+                          }}
+                        >
+                          Ya, Kosongkan
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setConfirmClearCart(false)}
+                        >
+                          Batal
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="text-red-600 hover:text-red-700"
+                        onClick={() => setConfirmClearCart(true)}
+                      >
+                        Kosongkan
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
             </CardHeader>
+
             <CardContent className="flex flex-1 flex-col justify-between space-y-4 pt-4">
               <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
                 {cart.length === 0 ? (
@@ -632,7 +950,7 @@ export function PosClient({
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">{item.productName}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs tabular-nums text-muted-foreground">
                           {formatRupiah(item.sellingPrice)} x {item.qty}
                         </p>
                       </div>
@@ -647,12 +965,15 @@ export function PosClient({
                         >
                           <Minus className="h-3 w-3" aria-hidden="true" />
                         </Button>
-                        <span className="w-6 text-center text-xs font-semibold tabular-nums">{item.qty}</span>
+                        <span className="w-6 text-center text-xs font-semibold tabular-nums">
+                          {item.qty}
+                        </span>
                         <Button
                           type="button"
                           size="icon"
                           variant="outline"
                           className="h-7 w-7"
+                          disabled={item.qty >= item.stock}
                           aria-label={`Tambah jumlah ${item.productName}`}
                           onClick={() => updateQty(item.variantId, 1)}
                         >
@@ -677,17 +998,28 @@ export function PosClient({
               <div className="space-y-3 border-t border-border pt-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <Label htmlFor="pos-discount" className="text-xs">Diskon (Rp)</Label>
+                    <Label htmlFor="pos-discount" className="text-xs">
+                      Diskon (%)
+                    </Label>
                     <Input
                       id="pos-discount"
                       type="number"
                       min={0}
-                      value={discountInput}
-                      onChange={(e) => setDiscountInput(e.target.value)}
+                      max={100}
+                      value={discountPercentInput}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (e.target.value === "") setDiscountPercentInput("");
+                        else if (val > 100) setDiscountPercentInput("100");
+                        else if (val < 0) setDiscountPercentInput("0");
+                        else setDiscountPercentInput(e.target.value);
+                      }}
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="pos-payment" className="text-xs">Metode Bayar</Label>
+                    <Label htmlFor="pos-payment" className="text-xs">
+                      Metode Bayar
+                    </Label>
                     <select
                       id="pos-payment"
                       value={paymentMethod}
@@ -704,34 +1036,70 @@ export function PosClient({
                   </div>
                 </div>
 
+                {discountPct >= 50 && (
+                  <div
+                    role="status"
+                    className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                    <span>Peringatan: Diskon besar ({discountPct}%) diterapkan.</span>
+                  </div>
+                )}
+
                 {paymentMethod === "CASH" && (
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="pos-paid" className="text-xs">Uang Diterima (Rp)</Label>
-                      <button
-                        type="button"
-                        onClick={() => setPaidInput(String(totalAmount))}
-                        className="text-xs font-medium text-emerald-700 hover:underline"
-                      >
-                        Uang Pas
-                      </button>
-                    </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="pos-paid" className="text-xs">
+                      Uang Diterima (Rp)
+                    </Label>
                     <Input
                       id="pos-paid"
                       type="number"
                       min={0}
+                      className="tabular-nums"
                       value={paidInput}
                       onChange={(e) => setPaidInput(e.target.value)}
                       placeholder={String(totalAmount)}
                     />
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={paidInput === String(totalAmount) && totalAmount > 0 ? "default" : "outline"}
+                        onClick={() => setPaidInput(String(totalAmount))}
+                      >
+                        Uang Pas
+                      </Button>
+                      {[20000, 50000, 100000].map((nominal) => (
+                        <Button
+                          key={nominal}
+                          type="button"
+                          size="sm"
+                          variant={paidInput === String(nominal) ? "default" : "outline"}
+                          onClick={() => setPaidInput(String(nominal))}
+                        >
+                          {formatRupiah(nominal)}
+                        </Button>
+                      ))}
+                    </div>
+                    {cashShortfall > 0 && (
+                      <p role="alert" className="text-xs font-medium tabular-nums text-red-600">
+                        Tunai kurang {formatRupiah(cashShortfall)}
+                      </p>
+                    )}
                   </div>
                 )}
 
-                <div className="space-y-1 rounded-md bg-zinc-50 p-3 text-sm">
+                <div className="space-y-1 rounded-md bg-zinc-50 p-3 text-sm tabular-nums">
                   <div className="flex justify-between text-muted-foreground">
                     <span>Subtotal</span>
                     <span>{formatRupiah(subtotal)}</span>
                   </div>
+                  {discountPct > 0 && (
+                    <div className="flex justify-between text-xs text-emerald-700">
+                      <span>Diskon {discountPct}%</span>
+                      <span>-{formatRupiah(discountAmount)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-base font-bold text-zinc-900">
                     <span>Total Tagihan</span>
                     <span>{formatRupiah(totalAmount)}</span>
@@ -747,20 +1115,38 @@ export function PosClient({
                 <Button
                   type="button"
                   size="lg"
-                  className="w-full"
-                  disabled={
-                    isPending ||
-                    cart.length === 0 ||
-                    (paymentMethod === "CASH" && paidAmount < totalAmount)
-                  }
+                  className="w-full tabular-nums"
+                  disabled={isPending || cart.length === 0 || cashShortfall > 0}
                   onClick={handleCheckout}
                 >
-                  <CreditCard className="h-4 w-4" />
-                  {isPending ? "Memproses..." : "Bayar & Cetak Struk"}
+                  <CreditCard className="h-4 w-4" aria-hidden="true" />
+                  {isPending
+                    ? "Memproses…"
+                    : cart.length === 0
+                    ? "Keranjang Kosong"
+                    : `Bayar ${PAYMENT_METHOD_LABELS[paymentMethod]} • ${formatRupiah(totalAmount)}`}
                 </Button>
               </div>
             </CardContent>
           </Card>
+        </div>
+      )}
+
+      {/* Sticky Mobile Cart Bar (< lg) */}
+      {showStickyMobileBar && (
+        <div
+          id="pos-sticky-cart-bar"
+          className="no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-border bg-white px-4 py-3 shadow-lg lg:hidden"
+        >
+          <div className="min-w-0">
+            <p className="truncate text-xs text-muted-foreground">Keranjang Aktif</p>
+            <p className="truncate text-sm font-bold tabular-nums text-zinc-900">
+              {totalItemsCount} Item &bull; {formatRupiah(totalAmount)}
+            </p>
+          </div>
+          <Button type="button" size="sm" onClick={scrollToCartPanel}>
+            Lihat Keranjang
+          </Button>
         </div>
       )}
 
@@ -798,7 +1184,7 @@ export function PosClient({
                     <td className="px-4 py-3">
                       <Badge variant="outline">{s.paymentMethod}</Badge>
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold">
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
                       {formatRupiah(s.totalAmount)}
                     </td>
                     <td className="px-4 py-3">
@@ -820,7 +1206,7 @@ export function PosClient({
                             })
                           }
                         >
-                          <Printer className="h-3.5 w-3.5" />
+                          <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                           Struk
                         </Button>
                         {canVoid && s.status === "COMPLETED" && (
@@ -829,7 +1215,7 @@ export function PosClient({
                             variant="destructive"
                             onClick={() => setVoidTarget(s)}
                           >
-                            <Ban className="h-3.5 w-3.5" />
+                            <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                             Void
                           </Button>
                         )}
