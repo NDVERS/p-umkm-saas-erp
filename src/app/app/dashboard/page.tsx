@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ClipboardCheck, FileBarChart2, Package, ShoppingCart } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, FileBarChart2, Package, ShoppingCart } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { getTenantContext } from "@/lib/auth/tenant-context";
 import { hasPermission } from "@/lib/rbac/permissions";
@@ -20,9 +20,10 @@ export default async function DashboardPage() {
   const ctx = await getTenantContext();
   const outletId = ctx.activeOutlet?.id;
 
-  const todayDateStr = new Intl.DateTimeFormat("en-CA", {
+  const wibFormatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
-  }).format(new Date());
+  });
+  const todayDateStr = wibFormatter.format(new Date());
   const todayStart = new Date(`${todayDateStr}T00:00:00+07:00`);
 
   const [todaySalesAgg, lowStockCount, todayAttendanceCount, outletQuota, productQuota, userQuota] =
@@ -65,6 +66,32 @@ export default async function DashboardPage() {
   const omzetHariIni = todaySalesAgg._sum.totalAmount ?? 0;
   const transaksiHariIni = todaySalesAgg._count.id ?? 0;
 
+  // Hitung pengingat kuota (>= 80%) & sisa masa trial (<= 3 hari WIB) khusus OWNER
+  const isOwner = ctx.role === "OWNER";
+  const quotaWarnings: string[] = [];
+  if (isOwner) {
+    for (const item of [
+      { label: "Cabang", q: outletQuota },
+      { label: "Produk", q: productQuota },
+      { label: "Karyawan", q: userQuota },
+    ]) {
+      if (item.q.max > 0 && item.q.current / item.q.max >= 0.8) {
+        quotaWarnings.push(`${item.label} ${item.q.current}/${item.q.max}`);
+      }
+    }
+  }
+
+  let trialDaysLeft: number | null = null;
+  if (isOwner && ctx.tenant.subscriptionStatus === "TRIAL" && ctx.tenant.trialEndsAt) {
+    const trialEndWibStr = wibFormatter.format(ctx.tenant.trialEndsAt);
+    const diffMs =
+      Date.parse(`${trialEndWibStr}T00:00:00+07:00`) -
+      Date.parse(`${todayDateStr}T00:00:00+07:00`);
+    trialDaysLeft = Math.round(diffMs / 86_400_000);
+  }
+  const showTrialWarning = trialDaysLeft !== null && trialDaysLeft <= 3;
+  const showOwnerReminder = isOwner && (quotaWarnings.length > 0 || showTrialWarning);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -83,6 +110,45 @@ export default async function DashboardPage() {
           </Badge>
         </div>
       </div>
+
+      {showOwnerReminder && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <p className="font-semibold">Pengingat Paket {ctx.tenant.plan.name}</p>
+              <p className="text-xs text-amber-900">
+                {quotaWarnings.length > 0 && (
+                  <span>
+                    Kuota mendekati/mencapai batas: <strong className="tabular-nums">{quotaWarnings.join(", ")}</strong>.{" "}
+                  </span>
+                )}
+                {showTrialWarning && (
+                  <span>
+                    {trialDaysLeft! <= 0
+                      ? "Masa trial 14 hari Anda telah berakhir."
+                      : `Sisa masa trial Anda ${trialDaysLeft} hari lagi.`}
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/app/settings/billing"
+            className={buttonVariants({
+              variant: "outline",
+              size: "sm",
+              className: "shrink-0 bg-white",
+            })}
+          >
+            Kelola / Upgrade Paket
+          </Link>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>

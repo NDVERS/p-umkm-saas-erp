@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { X } from "lucide-react";
 
 interface FeedbackBannerProps {
@@ -8,6 +9,16 @@ interface FeedbackBannerProps {
 }
 
 export function FeedbackBanner({ feedback, onDismiss }: FeedbackBannerProps) {
+  useEffect(() => {
+    if (!feedback || feedback.type !== "success") return;
+
+    const timer = setTimeout(() => {
+      onDismiss();
+    }, 4000);
+
+    return () => clearTimeout(timer);
+  }, [feedback, onDismiss]);
+
   if (!feedback) return null;
 
   return (
