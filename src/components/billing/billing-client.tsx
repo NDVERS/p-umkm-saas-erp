@@ -2,12 +2,14 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, ImagePlus, QrCode, ShieldAlert, Upload, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatJakartaDate, formatJakartaDateTime } from "@/lib/utils";
 import { submitSubscriptionPaymentAction } from "@/app/app/settings/billing/actions";
 
 interface PlanItem {
@@ -117,9 +119,12 @@ export function BillingClient({
   payments,
   quotas,
 }: BillingClientProps) {
-  const paidPlans = plans.filter((p) => p.priceMonthly > 0);
-  const [selectedPlanId, setSelectedPlanId] = useState(paidPlans[0]?.id ?? "");
+  const router = useRouter();
+  const upgradablePlans = plans.filter((p) => p.priceMonthly > 0 && p.id !== currentPlanId);
+  const hasPendingPayment = payments.some((p) => p.status === "PENDING");
+  const [selectedPlanId, setSelectedPlanId] = useState(upgradablePlans[0]?.id ?? "");
   const [selectedQrisIdx, setSelectedQrisIdx] = useState(0);
+  const [qrisImageError, setQrisImageError] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -135,7 +140,19 @@ export function BillingClient({
     };
   }, [previewUrl]);
 
-  const selectedPlan = paidPlans.find((p) => p.id === selectedPlanId);
+  useEffect(() => {
+    if (state?.success) {
+      setPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setSelectedFileName(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      router.refresh();
+    }
+  }, [state?.success, router]);
+
+  const selectedPlan = upgradablePlans.find((p) => p.id === selectedPlanId);
   const activeQris = qrisOptions[selectedQrisIdx] ?? qrisOptions[0] ?? null;
 
   function handleSelectPlanForUpgrade(planId: string) {
@@ -178,10 +195,10 @@ export function BillingClient({
             <span className="font-semibold text-zinc-900">{currentPlanName}</span> (
             {subscriptionStatus})
             {subscriptionEndsAt &&
-              ` • Berlaku s/d ${new Date(subscriptionEndsAt).toLocaleDateString("id-ID")}`}
+              ` • Berlaku s/d ${formatJakartaDate(subscriptionEndsAt)}`}
             {!subscriptionEndsAt &&
               trialEndsAt &&
-              ` • Trial s/d ${new Date(trialEndsAt).toLocaleDateString("id-ID")}`}
+              ` • Trial s/d ${formatJakartaDate(trialEndsAt)}`}
           </p>
         </div>
 
@@ -281,14 +298,17 @@ export function BillingClient({
         <CardContent className="grid gap-6 md:grid-cols-2">
           <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-zinc-50 p-6 text-center">
             {qrisOptions.length > 1 && (
-              <div className="mb-4 flex gap-2">
+              <div className="mb-4 flex flex-wrap justify-center gap-2">
                 {qrisOptions.map((opt, idx) => (
                   <Button
                     key={opt.src}
                     type="button"
                     size="sm"
                     variant={selectedQrisIdx === idx ? "default" : "outline"}
-                    onClick={() => setSelectedQrisIdx(idx)}
+                    onClick={() => {
+                      setSelectedQrisIdx(idx);
+                      setQrisImageError(false);
+                    }}
                   >
                     {opt.label}
                   </Button>
@@ -296,12 +316,13 @@ export function BillingClient({
               </div>
             )}
 
-            {activeQris ? (
+            {activeQris && !qrisImageError ? (
               <img
                 src={activeQris.src}
                 alt={activeQris.label}
                 width={256}
                 height={256}
+                onError={() => setQrisImageError(true)}
                 className="max-h-64 w-auto rounded-md border border-border bg-white p-2"
               />
             ) : (
@@ -343,6 +364,16 @@ export function BillingClient({
               </div>
             )}
 
+            {hasPendingPayment && (
+              <div
+                role="status"
+                className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              >
+                Anda memiliki pengajuan pembayaran yang masih berstatus PENDING. Tunggu verifikasi
+                Superadmin sebelum mengirim pengajuan baru.
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label htmlFor="targetPlanId">Pilih Paket Upgrade</Label>
               <select
@@ -350,14 +381,19 @@ export function BillingClient({
                 name="targetPlanId"
                 value={selectedPlanId}
                 onChange={(e) => setSelectedPlanId(e.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                disabled={upgradablePlans.length === 0 || hasPendingPayment}
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                 required
               >
-                {paidPlans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {formatRupiah(p.priceMonthly)}/bln
-                  </option>
-                ))}
+                {upgradablePlans.length === 0 ? (
+                  <option value="">Anda sudah berada di paket tertinggi</option>
+                ) : (
+                  upgradablePlans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — {formatRupiah(p.priceMonthly)}/bln
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -423,7 +459,11 @@ export function BillingClient({
               />
             </div>
 
-            <Button type="submit" className="w-full" disabled={pending}>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={pending || upgradablePlans.length === 0 || hasPendingPayment}
+            >
               <Upload className="h-4 w-4" aria-hidden="true" />
               {pending ? "Mengunggah Bukti…" : "Kirim Bukti Pembayaran"}
             </Button>
@@ -456,7 +496,7 @@ export function BillingClient({
                 payments.map((pay) => (
                   <tr key={pay.id}>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {new Date(pay.createdAt).toLocaleString("id-ID")}
+                      {formatJakartaDateTime(pay.createdAt)}
                     </td>
                     <td className="px-4 py-3 font-medium">{pay.planName}</td>
                     <td className="px-4 py-3 text-right font-semibold tabular-nums">
@@ -475,7 +515,7 @@ export function BillingClient({
                         {pay.status}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
+                    <td className="max-w-[200px] break-words px-4 py-3 text-xs text-muted-foreground">
                       {pay.notes || "-"}
                     </td>
                     <td className="px-4 py-3 text-right">

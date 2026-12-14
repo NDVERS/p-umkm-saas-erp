@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { requirePermission } from "@/lib/auth/tenant-context";
+import { getJakartaDateCode } from "@/lib/utils";
 
 const openShiftSchema = z.object({
   openingCash: z.coerce.number().int().min(0, "Modal awal tidak boleh negatif"),
@@ -89,6 +90,7 @@ export async function closeShiftAction(input: z.infer<typeof closeShiftSchema>) 
       id: parsed.data.shiftId,
       tenantId: ctx.tenant.id,
       outletId: ctx.activeOutlet.id,
+      cashierMemberId: ctx.activeMembership.id,
       status: "OPEN",
     },
   });
@@ -141,6 +143,7 @@ export async function checkoutSaleAction(input: z.infer<typeof checkoutSchema>) 
       id: parsed.data.shiftId,
       tenantId: ctx.tenant.id,
       outletId,
+      cashierMemberId: ctx.activeMembership.id,
       status: "OPEN",
     },
   });
@@ -238,8 +241,7 @@ export async function checkoutSaleAction(input: z.infer<typeof checkoutSchema>) 
       const changeAmount =
         parsed.data.paymentMethod === "CASH" ? paidAmount - totalAmount : 0;
 
-      const now = new Date();
-      const dateCode = now.toISOString().slice(0, 10).replace(/-/g, "");
+      const dateCode = getJakartaDateCode();
       const randSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
       const invoiceNumber = `INV-${dateCode}-${randSuffix}`;
 
@@ -268,17 +270,23 @@ export async function checkoutSaleAction(input: z.infer<typeof checkoutSchema>) 
       });
 
       for (const item of uniqueItems) {
-        await tx.outletStock.update({
+        const decremented = await tx.outletStock.updateMany({
           where: {
-            outletId_variantId: {
-              outletId,
-              variantId: item.variantId,
-            },
+            outletId,
+            variantId: item.variantId,
+            quantity: { gte: item.quantity },
           },
           data: {
             quantity: { decrement: item.quantity },
           },
         });
+
+        if (decremented.count === 0) {
+          const variant = variantMap.get(item.variantId)!;
+          throw new Error(
+            `Stok "${variant.product.name}" tidak mencukupi karena transaksi bersamaan.`
+          );
+        }
 
         await tx.stockMovement.create({
           data: {

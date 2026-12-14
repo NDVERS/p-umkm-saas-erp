@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { formatJakartaDateTime, formatJakartaTime } from "@/lib/utils";
 import {
   checkoutSaleAction,
   closeShiftAction,
@@ -300,7 +301,7 @@ export function PosClient({
     if (cart.length === 0) return;
     const entry: HeldCartRecord = {
       id: `${Date.now()}`,
-      savedAt: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+      savedAt: formatJakartaTime(new Date()),
       discountPercent: discountPct,
       items: cart.map((c) => ({ variantId: c.variantId, qty: c.qty })),
     };
@@ -683,7 +684,7 @@ export function PosClient({
                   <p className="font-semibold text-zinc-900">Shift Terakhir Ditutup</p>
                   <p className="text-muted-foreground">
                     Oleh {lastClosedShift.cashierName} &middot;{" "}
-                    {new Date(lastClosedShift.closedAt).toLocaleString("id-ID")}
+                    {formatJakartaDateTime(lastClosedShift.closedAt)}
                   </p>
                   <div className="flex justify-between pt-1">
                     <span className="text-muted-foreground">Ekspektasi Kas</span>
@@ -1178,7 +1179,7 @@ export function PosClient({
                       {s.invoiceNumber}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {new Date(s.createdAt).toLocaleString("id-ID")}
+                      {formatJakartaDateTime(s.createdAt)}
                     </td>
                     <td className="px-4 py-3 text-xs">{s.cashierName}</td>
                     <td className="px-4 py-3">

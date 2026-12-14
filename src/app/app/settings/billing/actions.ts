@@ -63,6 +63,24 @@ export async function submitSubscriptionPaymentAction(
     return { error: "Paket tujuan tidak valid untuk pembayaran upgrade." };
   }
 
+  if (targetPlan.id === ctx.tenant.planId) {
+    return { error: "Anda sudah menggunakan paket ini." };
+  }
+
+  const existingPending = await prisma.subscriptionPayment.findFirst({
+    where: {
+      tenantId: ctx.tenant.id,
+      status: "PENDING",
+    },
+    select: { id: true },
+  });
+
+  if (existingPending) {
+    return {
+      error: "Masih ada pengajuan pembayaran yang menunggu verifikasi Superadmin.",
+    };
+  }
+
   if (!file || file.size === 0) {
     return { error: "Unggah gambar bukti transfer QRIS terlebih dahulu." };
   }
