@@ -7,6 +7,7 @@ import { requirePermission } from "@/lib/auth/tenant-context";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { haversineMeters } from "@/lib/attendance/geo";
 import { hashPin, verifyPin } from "@/lib/attendance/pin";
+import { getJakartaDateString } from "@/lib/utils";
 
 const MAX_KIOSK_ATTEMPTS = 5;
 const KIOSK_COOLDOWN_MS = 60_000;
@@ -17,12 +18,6 @@ const globalForRateLimit = globalThis as unknown as {
 const kioskPinAttempts =
   globalForRateLimit.kioskPinAttempts ??
   (globalForRateLimit.kioskPinAttempts = new Map());
-
-function getTodayDateWib(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-  }).format(new Date());
-}
 
 const mobileClockInSchema = z.object({
   lat: z.number().nullable(),
@@ -53,7 +48,7 @@ export async function mobileClockInAction(input: z.infer<typeof mobileClockInSch
     return { error: "Data lokasi tidak valid." };
   }
 
-  const today = getTodayDateWib();
+  const today = getJakartaDateString();
   const existing = await prisma.attendanceLog.findUnique({
     where: {
       tenantId_memberId_date: {
@@ -117,7 +112,12 @@ export async function mobileClockInAction(input: z.infer<typeof mobileClockInSch
 
 export async function mobileClockOutAction() {
   const ctx = await requirePermission("attendance.clock_self");
-  const today = getTodayDateWib();
+  const outlet = ctx.activeOutlet;
+  if (!outlet) {
+    return { error: "Pilih cabang aktif terlebih dahulu." };
+  }
+
+  const today = getJakartaDateString();
 
   const existing = await prisma.attendanceLog.findUnique({
     where: {
@@ -131,6 +131,11 @@ export async function mobileClockOutAction() {
 
   if (!existing) {
     return { error: "Anda belum melakukan Clock-In hari ini." };
+  }
+  if (existing.outletId !== outlet.id) {
+    return {
+      error: "Anda tercatat Clock-In di cabang lain hari ini. Pindah ke cabang tersebut untuk Clock-Out.",
+    };
   }
   if (existing.clockOutAt) {
     return { error: "Anda sudah melakukan Clock-Out hari ini." };
@@ -208,7 +213,7 @@ export async function kioskClockAction(pin: string) {
 
   kioskPinAttempts.delete(rateKey);
 
-  const today = getTodayDateWib();
+  const today = getJakartaDateString();
   const existing = await prisma.attendanceLog.findUnique({
     where: {
       tenantId_memberId_date: {
@@ -279,10 +284,21 @@ export async function setMemberPinAction(input: { memberId: string; pin: string 
       id: input.memberId,
       tenantId: ctx.tenant.id,
     },
+    include: { outletAccesses: true },
   });
 
   if (!target) {
     return { error: "Anggota tim tidak ditemukan." };
+  }
+
+  if (!isSelf && ctx.activeOutlet) {
+    const hasOutletAccess =
+      target.role === "OWNER" ||
+      target.outletAccesses.length === 0 ||
+      target.outletAccesses.some((a) => a.outletId === ctx.activeOutlet!.id);
+    if (!hasOutletAccess) {
+      return { error: "Anggota tim tidak memiliki akses ke cabang aktif." };
+    }
   }
 
   await prisma.tenantMember.update({

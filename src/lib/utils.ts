@@ -48,3 +48,28 @@ export function formatJakartaTime(dateInput: Date | string): string {
     minute: "2-digit",
   }).format(new Date(dateInput));
 }
+
+export function getJakartaDateString(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: JAKARTA_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function formatJakartaExportDateTime(dateInput: Date | string): string {
+  const d = new Date(dateInput);
+  const datePart = getJakartaDateString(d);
+  const timePart = formatJakartaExportTime(d);
+  return `${datePart} ${timePart}`;
+}
+
+export function formatJakartaExportTime(dateInput: Date | string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: JAKARTA_TIMEZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(dateInput));
+}

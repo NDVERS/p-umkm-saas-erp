@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { requirePermission } from "@/lib/auth/tenant-context";
 import { hasPermission } from "@/lib/rbac/permissions";
+import { getJakartaDateString } from "@/lib/utils";
 import {
   AttendanceClient,
   type AttendanceRecordItem,
@@ -19,9 +20,7 @@ export default async function AttendancePage() {
     );
   }
 
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-  }).format(new Date());
+  const today = getJakartaDateString();
 
   const canViewAll = hasPermission(ctx.role, "attendance.view_all");
   const canUseKiosk = hasPermission(ctx.role, "attendance.kiosk_terminal");
@@ -56,6 +55,11 @@ export default async function AttendancePage() {
           where: {
             tenantId: ctx.tenant.id,
             isActive: true,
+            OR: [
+              { role: "OWNER" },
+              { outletAccesses: { none: {} } },
+              { outletAccesses: { some: { outletId: outlet.id } } },
+            ],
           },
           include: { user: true },
           orderBy: { createdAt: "asc" },

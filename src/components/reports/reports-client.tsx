@@ -61,20 +61,22 @@ export function ReportsClient({
         </div>
 
         <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
+          <div className="w-full space-y-1 sm:w-auto">
             <Label htmlFor="report-from" className="text-xs">Dari Tanggal</Label>
             <Input
               id="report-from"
               type="date"
+              className="w-full sm:w-auto"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
           </div>
-          <div className="space-y-1">
+          <div className="w-full space-y-1 sm:w-auto">
             <Label htmlFor="report-to" className="text-xs">Sampai Tanggal</Label>
             <Input
               id="report-to"
               type="date"
+              className="w-full sm:w-auto"
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
@@ -151,14 +153,14 @@ export function ReportsClient({
                 Rekap transaksi selesai, metode pembayaran, omzet, HPP, dan laba kotor.
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex gap-2">
+            <CardContent className="flex flex-wrap gap-2">
               <a
                 href={invalidRange ? undefined : buildUrl("sales", "xlsx")}
                 aria-disabled={invalidRange}
                 className={buttonVariants({
                   variant: "outline",
                   size: "sm",
-                  className: `flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
+                  className: `min-w-[120px] flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
                 })}
               >
                 <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
@@ -170,7 +172,7 @@ export function ReportsClient({
                 className={buttonVariants({
                   variant: "outline",
                   size: "sm",
-                  className: `flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
+                  className: `min-w-[120px] flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
                 })}
               >
                 <FileText className="h-4 w-4 text-red-600" aria-hidden="true" />
@@ -186,13 +188,13 @@ export function ReportsClient({
                 Daftar seluruh SKU aktif beserta jumlah stok dan nilai aset di {outletName}.
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex gap-2">
+            <CardContent className="flex flex-wrap gap-2">
               <a
                 href={buildUrl("stock", "xlsx")}
                 className={buttonVariants({
                   variant: "outline",
                   size: "sm",
-                  className: "flex-1",
+                  className: "min-w-[120px] flex-1",
                 })}
               >
                 <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
@@ -203,7 +205,7 @@ export function ReportsClient({
                 className={buttonVariants({
                   variant: "outline",
                   size: "sm",
-                  className: "flex-1",
+                  className: "min-w-[120px] flex-1",
                 })}
               >
                 <FileText className="h-4 w-4 text-red-600" aria-hidden="true" />
@@ -219,14 +221,14 @@ export function ReportsClient({
                 Data kehadiran karyawan (Mobile GPS &amp; Kiosk PIN) sesuai rentang tanggal.
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex gap-2">
+            <CardContent className="flex flex-wrap gap-2">
               <a
                 href={invalidRange ? undefined : buildUrl("attendance", "xlsx")}
                 aria-disabled={invalidRange}
                 className={buttonVariants({
                   variant: "outline",
                   size: "sm",
-                  className: `flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
+                  className: `min-w-[120px] flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
                 })}
               >
                 <Download className="h-4 w-4 text-emerald-700" aria-hidden="true" />
@@ -238,7 +240,7 @@ export function ReportsClient({
                 className={buttonVariants({
                   variant: "outline",
                   size: "sm",
-                  className: `flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
+                  className: `min-w-[120px] flex-1 ${invalidRange ? "pointer-events-none opacity-50" : ""}`,
                 })}
               >
                 <FileText className="h-4 w-4 text-red-600" aria-hidden="true" />

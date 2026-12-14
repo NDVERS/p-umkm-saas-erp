@@ -5,6 +5,11 @@ import { prisma } from "@/lib/db/prisma";
 import { getTenantContext } from "@/lib/auth/tenant-context";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { renderReportPdfBuffer } from "@/lib/reports/pdf-document";
+import {
+  formatJakartaExportDateTime,
+  formatJakartaExportTime,
+  getJakartaDateString,
+} from "@/lib/utils";
 
 const exportQuerySchema = z.object({
   type: z.enum(["sales", "stock", "attendance"]).default("sales"),
@@ -55,12 +60,11 @@ export async function GET(request: Request) {
 
   const { type, format } = parsedQuery.data;
 
-  const wibFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
   const now = new Date();
   const fromStr =
     parsedQuery.data.from ??
-    wibFormatter.format(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
-  const toStr = parsedQuery.data.to ?? wibFormatter.format(now);
+    getJakartaDateString(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
+  const toStr = parsedQuery.data.to ?? getJakartaDateString(now);
 
   const fromDate = new Date(`${fromStr}T00:00:00+07:00`);
   const toDate = new Date(`${toStr}T23:59:59.999+07:00`);
@@ -97,7 +101,7 @@ export async function GET(request: Request) {
         0
       );
       const profit = s.totalAmount - hpp;
-      const dateStr = s.createdAt.toISOString().slice(0, 16).replace("T", " ");
+      const dateStr = formatJakartaExportDateTime(s.createdAt);
       return canViewProfit
         ? [s.invoiceNumber, dateStr, s.paymentMethod, s.totalAmount, hpp, profit]
         : [s.invoiceNumber, dateStr, s.paymentMethod, s.totalAmount];
@@ -147,8 +151,8 @@ export async function GET(request: Request) {
       l.member.user.fullName,
       l.member.role,
       l.clockInMode,
-      l.clockInAt.toISOString().slice(11, 16),
-      l.clockOutAt ? l.clockOutAt.toISOString().slice(11, 16) : "-",
+      formatJakartaExportTime(l.clockInAt),
+      l.clockOutAt ? formatJakartaExportTime(l.clockOutAt) : "-",
       l.status,
     ]);
   }

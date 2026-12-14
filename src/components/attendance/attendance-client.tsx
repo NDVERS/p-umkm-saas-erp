@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Clock,
   KeyRound,
@@ -15,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { formatJakartaTime } from "@/lib/utils";
 import {
   kioskClockAction,
   mobileClockInAction,
@@ -72,6 +74,7 @@ export function AttendanceClient({
   logs,
   teamMembers,
 }: AttendanceClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<"self" | "kiosk" | "recap">("self");
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -131,6 +134,7 @@ export function AttendanceClient({
       }
       setSelfNotes("");
       setFeedback({ type: "success", text: "Clock-In berhasil dicatat." });
+      router.refresh();
     });
   }
 
@@ -143,6 +147,7 @@ export function AttendanceClient({
         return;
       }
       setFeedback({ type: "success", text: "Clock-Out berhasil dicatat." });
+      router.refresh();
     });
   }
 
@@ -160,6 +165,7 @@ export function AttendanceClient({
       }
       setSelfPin("");
       setFeedback({ type: "success", text: "PIN Kiosk Anda berhasil disimpan." });
+      router.refresh();
     });
   }
 
@@ -178,6 +184,7 @@ export function AttendanceClient({
         type: "success",
         text: `${label} berhasil untuk ${res.employeeName}.`,
       });
+      router.refresh();
     });
   }
 
@@ -211,6 +218,7 @@ export function AttendanceClient({
         return;
       }
       setFeedback({ type: "success", text: "Pengaturan Geofence cabang disimpan." });
+      router.refresh();
     });
   }
 
@@ -225,6 +233,7 @@ export function AttendanceClient({
       }
       setMemberPins((prev) => ({ ...prev, [memberId]: "" }));
       setFeedback({ type: "success", text: "PIN karyawan berhasil diperbarui." });
+      router.refresh();
     });
   }
 
@@ -304,15 +313,15 @@ export function AttendanceClient({
                 <div className="space-y-3 rounded-md border border-border bg-zinc-50 p-4 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Masuk ({myTodayLog.clockInMode})</span>
-                    <span className="font-semibold">
-                      {new Date(myTodayLog.clockInAt).toLocaleTimeString("id-ID")}
+                    <span className="font-semibold tabular-nums">
+                      {formatJakartaTime(myTodayLog.clockInAt)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">Pulang</span>
-                    <span className="font-semibold">
+                    <span className="font-semibold tabular-nums">
                       {myTodayLog.clockOutAt
-                        ? new Date(myTodayLog.clockOutAt).toLocaleTimeString("id-ID")
+                        ? formatJakartaTime(myTodayLog.clockOutAt)
                         : "Belum Clock-Out"}
                     </span>
                   </div>
@@ -512,8 +521,8 @@ export function AttendanceClient({
               </CardHeader>
               <CardContent className="max-h-52 space-y-2 overflow-y-auto">
                 {teamMembers.map((m) => (
-                  <div key={m.memberId} className="flex items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
+                  <div key={m.memberId} className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-[140px] flex-1">
                       <p className="truncate text-sm font-medium">{m.fullName}</p>
                       <p className="text-xs text-muted-foreground">
                         {m.role} &middot; {m.hasPin ? "PIN Aktif" : "Belum ada PIN"}
@@ -600,13 +609,11 @@ export function AttendanceClient({
                       <td className="px-4 py-3">
                         <Badge variant="outline">{l.clockInMode}</Badge>
                       </td>
-                      <td className="px-4 py-3 text-xs">
-                        {new Date(l.clockInAt).toLocaleTimeString("id-ID")}
+                      <td className="px-4 py-3 text-xs tabular-nums">
+                        {formatJakartaTime(l.clockInAt)}
                       </td>
-                      <td className="px-4 py-3 text-xs">
-                        {l.clockOutAt
-                          ? new Date(l.clockOutAt).toLocaleTimeString("id-ID")
-                          : "-"}
+                      <td className="px-4 py-3 text-xs tabular-nums">
+                        {l.clockOutAt ? formatJakartaTime(l.clockOutAt) : "-"}
                       </td>
                       <td className="px-4 py-3 text-xs">
                         {l.isWithinGeofence === null
